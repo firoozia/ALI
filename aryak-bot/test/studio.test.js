@@ -1128,7 +1128,7 @@ test('the Gemini way (the owner, 21/11): «طرح» gives a prompt and the swatc
 
 test('the Gemini prompt (the owner, 21/11): a top designer and marketer, every film exactly its sample, no PVC film on a worktop', async () => {
   const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'social.js'), 'utf8');
-  assert.match(src, /neutral honed stone countertops and backsplash, neutral matte flooring/);
+  assert.match(src, /ROOM DESIGN \(a fully dressed, lived-in luxury room, never empty or bare/);
   assert.match(src, /NEVER on a worktop, a countertop, an island top, a shelf top/, 'the designer too');
   assert.match(src, /plan\.parts\.slice\(0, two \? 2 : 3\)/, 'at most three films: a fourth sample averages the colours (Gemini, 22/11)');
   assert.match(src, /جمینای معمولی را باز کنید \(گفتگوی تازه، نه داخل جم\)/, 'only plain Gemini offers 15 s and portrait (22/11)');
@@ -1181,7 +1181,7 @@ test('a Gemini video sent back (the owner, 21/11: «make the Reel 15 seconds»):
     assert.equal(await verticalReel({ video: tall, seconds: 3 }), tall);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'social.js'), 'utf8');
-  assert.match(src, /Soft, diffused neutral 5500K natural overcast daylight paired with neutral 5000K–5500K recessed under-cabinet LEDs/);
+  assert.match(src, /Layered neutral 5000K–5500K light with real soft shadows and depth, never flat/);
   assert.match(src, /video = await verticalReel\(\{ video, seconds: 15,/);
   assert.match(src, /this\.store\.d\.geminiLast = \{ codes:/);
 });
@@ -1325,16 +1325,25 @@ test('Atossa matches the Gem (the owner, 23/11): Gemini\'s mother prompt filled 
   const p = geminiTemplate({ room: 'a warm Italian villa kitchen', films });
   assert.match(p, /15 seconds, of an Italian villa kitchen in a bespoke Dubai villa\./, 'no tinting word, the right article');
   assert.match(p, /- Image 1 \(Very dark brown walnut\) ONLY on the full-height tall doors\./, 'the wording word for word');
-  assert.match(p, /- 0:00–0:02: Calm eye-level wide vertical view of the entire room, slow continuous push-in\. Clean frame, no text\./);
-  assert.match(p, /- 0:08–0:11: Tight vertical close-up filling the frame exclusively with the island side panels, slow horizontal glide as the designer's hand gently passes over the surface\. Label 3: "212" on line 1, "OLIVE KHAKI" on line 2\./);
+  assert.match(p, /- 0:00–0:03: Calm eye-level wide vertical view of the entire dressed room with all its furniture and styling, slow continuous push-in\. Clean frame, no text\./);
+  assert.match(p, /- 0:03–0:05: Medium vertical shot of the signature detail/);
+  assert.match(p, /- 0:09–0:11: Close vertical view of the island side panels with the edges, hardware and the light grazing them, slow horizontal glide as the designer's hand gently passes over the surface\. Label 3: "212" on line 1, "OLIVE KHAKI" on line 2\./);
+  assert.match(p, /ROOM DESIGN [^\n]*\nFully furnished and styled: a large textured rug/, 'never a bare room, even without the designer\'s words');
   assert.match(p, /"ARYAK" appears once in the center, set in an elegant high-contrast serif typeface, with a refined letter-by-letter motion reveal and a subtle soft white shimmer/, 'the logo shimmers in (the owner, 23/11: it used to appear with a sparkle)');
   assert.match(p, /a delicate soft chime shimmer at 0:11 as "ARYAK" reveals\./);
   assert.match(p, /completely static "\+971 55 769 9100" above the bottom fifth of the frame over the island side panels/, 'the number over the darkest film');
-  assert.match(p, /- 0:02\.5: "Dark walnut\."\n- 0:05\.5: "Ivory cream\."\n- 0:08\.5: "Olive khaki\."\n- 0:11\.5: "Ah-ree-ak\. Premium surface films\."/, 'the voice never says a code');
+  assert.match(p, /- 0:05\.5: "Dark walnut\."\n- 0:07\.5: "Ivory cream\."\n- 0:09\.5: "Olive khaki\."\n- 0:11\.5: "Ah-ree-ak\. Premium surface films\."/, 'the voice never says a code');
   assert.doesNotMatch(p, /\bwarm\b|\bgolden\b|\bamber\b/i);
   const two = geminiTemplate({ room: 'wardrobe', films: films.slice(0, 2), clean: true });
-  assert.match(two, /Apply the two attached images/); assert.match(two, /- 0:05–0:11: Tight vertical close-up/);
+  assert.match(two, /Apply the two attached images/); assert.match(two, /- 0:08–0:11: Close vertical view/);
   assert.doesNotMatch(two, /Label \d|ON-SCREEN LABELS|Ah-ree-ak|\+971/); assert.match(two, /No dialogue, no voice-over, no singing\./); assert.match(two, /No on-screen text/);
+  // the dressed room (the owner, 29/11: «the scene is very plain, it has no detail at all»): the designer's own paragraph, without the camera,
+  // the light, a film code, the brand or a tinting word; the signature detail word for word
+  const rich = geminiTemplate({ room: 'master bedroom', films, dressing: 'Shot with a 24 mm lens at eye level. A wardrobe wall in walnut HZ812 with a lit niche. Golden sun falls through sheers. An upholstered bed with linen bedding, a light grey wool rug, ribbed glass lamps and ARYAK art.', detail: 'tall framed doors outlined by a slim recessed light line' });
+  assert.match(rich, /\nA wardrobe wall in walnut with a lit niche\. An upholstered bed with linen bedding, a light grey wool rug, ribbed glass lamps and art\.\nSignature detail: tall framed doors outlined by a slim recessed light line\./);
+  assert.doesNotMatch(rich.split('SHOT LIST')[0], /24 mm|Golden|HZ812|ARYAK/);
+  assert.match(fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'social.js'), 'utf8'), /dressing: plan\.dressing \|\| plan\.scene, detail: plan\.detail/, 'the plan reaches the prompt');
+  assert.match(fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'filmwords.json'), 'utf8'), /"216": "Medium fresh mint sage-green solid, clearly green and never grey/, 'sage 216 came out grey twice with «dusty» and «muted»');
   // «طرح»: geminiLast says whether Gemini writes the labels
   const src0 = () => fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'social.js'), 'utf8');
   const { desk } = await studio();

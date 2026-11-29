@@ -392,31 +392,57 @@ const sentence = (t) => { const x = String(t || '').toLowerCase(); return x ? `$
 /** The prompt itself: Gemini's own mother prompt (the owner's Gem, 23/11: his video came out with every text right and each dot on its film),
  * filled by code. films: [{ code, name, words, where, tone }] in the order the samples are attached (2 or 3). clean: no labels, no
  * outro text and no voice (Atossa then writes the codes, the logo and WhatsApp). */
-export function geminiTemplate({ room = '', films = [], person = false, clean = false } = {}) {
+/** The dressed room for the video (the owner, 29/11: «the scene is very plain, it has no detail at all»): the designer's own paragraph in whole
+ * sentences up to [max] words, without the camera and the light (the template says those), without a film code or the brand (only the labels
+ * carry them) and without a tinting word. */
+export function roomDressing(text, max = 130, keepLight = false) {
+  const out = [];
+  let words = 0;
+  for (const raw of String(text || '').replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/)) {
+    if (keepLight === false && /\b(camera|lens|\d+\s*mm\b|photograph(?:ed)?|framing|shot from|sun|sunlight|daylight|dusk|dawn|glow|light (?:falls|pours|streams|washes|floods|spills|comes|from))\b/i.test(raw)) continue;
+    const t = raw.replace(TINT_WORDS, '').replace(/\bARYAK\b/gi, '').replace(/\b(?:in\s+)?(?:film\s+|code\s+)?(?:[A-Z]{1,3}\d{3,4}|\d{3,4})(?![\w%:.-]|\s*(?:mm|cm|m\b|metres|K\b))\b/g, '').replace(/\(\s*\)/g, '').replace(/\s+([,.])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+    const n = t.split(' ').filter(Boolean).length;
+    if (!n) continue;
+    if (words + n > max) break;
+    out.push(t);
+    words += n;
+  }
+  return out.join(' ');
+}
+const DRESSED = 'Fully furnished and styled: a large textured rug, layered soft furnishings, sculptural lamps, framed art on the walls, a tall plant in a stone planter, ceramics and books on open shelves, slim metal profiles and shadow gaps on the joinery, a ceiling with a recessed cove, a window with floor-length sheer curtains.';
+export function geminiTemplate({ room = '', films = [], person = false, clean = false, dressing = '', detail = '' } = {}) {
   const f = films.slice(0, 3).map((x) => ({ ...x, surface: surfaceOf(x.where), label: shortName(x.name) || x.code }));
   const n = f.length;
   const lum = (x) => { const m = /^#?([0-9A-F]{2})([0-9A-F]{2})([0-9A-F]{2})$/i.exec(x.tone?.hex || ''); return m ? 0.2126 * parseInt(m[1], 16) + 0.7152 * parseInt(m[2], 16) + 0.0722 * parseInt(m[3], 16) : 999; };
   const darkest = [...f].sort((x, y) => lum(x) - lum(y))[0];
-  const slots = n === 3 ? ['0:02–0:05', '0:05–0:08', '0:08–0:11'] : n === 2 ? ['0:02–0:05', '0:05–0:11'] : ['0:02–0:11'];
+  // the room first and its signature detail, then the films (29/11: nine seconds of flat panels left no time for the design)
+  const slots = n === 3 ? ['0:05–0:07', '0:07–0:09', '0:09–0:11'] : n === 2 ? ['0:05–0:08', '0:08–0:11'] : ['0:05–0:11'];
+  const dressed = roomDressing(dressing) || DRESSED;
+  const signature = plainWords(roomDressing(detail, 30, true), 30) || 'the most crafted joinery detail of the room (framed panels, fluting, a lit niche or a slim metal inlay)';
   const hands = ['as an interior designer\'s hand gently glides across the surface to show its fingerprint-free matte PVC texture', 'as the designer\'s hand softly brushes across the surface', 'as the designer\'s hand gently passes over the surface'];
-  const say = ['0:02.5', '0:05.5', '0:08.5'];
+  const say = n === 3 ? ['0:05.5', '0:07.5', '0:09.5'] : ['0:05.5', '0:08.5'];
   return [
     `Photorealistic ultra-luxury architectural showcase video, vertical 9:16 framing from floor to ceiling, 15 seconds, of ${roomOf(room)} in a bespoke Dubai villa. Apply the ${['', 'attached image', 'two attached images', 'three attached images'][n]} strictly as seamless architectural PVC film finishes vacuum-pressed onto MDF cabinetry—never show them as flat swatches or boards—preserving exact swatch color, grain direction, and dead-matte texture with zero gloss or plastic glare.`,
     '',
     'SURFACE MAPPING (apply exclusively to assigned surfaces):',
     ...f.map((x, i) => `- Image ${i + 1} (${plainWords(x.words, 16)}) ONLY on ${x.surface}.`),
-    'Architectural details: neutral honed stone countertops and backsplash, neutral matte flooring, minimal luxury styling, neutral recessed under-cabinet LED strips. All doors and drawers remain closed. Keep identical room layout, cabinetry proportions, and lighting across all shots.',
+    '',
+    'ROOM DESIGN (a fully dressed, lived-in luxury room, never empty or bare; every surface that is not a film is real stone, plaster, metal, glass, wood or fabric):',
+    dressed,
+    `Signature detail: ${signature}.`,
+    'All doors and drawers remain closed. Keep the identical room layout, furniture, styling and lighting across all shots.',
     ...(person ? ['', GEMINI_PERSON.replace('In the pull back', 'In the final pull-back').replace('{SURFACE}', f[0]?.surface || 'the cabinet doors')] : []),
     '',
-    `SHOT LIST (${n + 2} clean cuts, smooth motorized gimbal motion, 15 seconds total):`,
-    '- 0:00–0:02: Calm eye-level wide vertical view of the entire room, slow continuous push-in. Clean frame, no text.',
-    ...f.map((x, i) => `- ${slots[i]}: Tight vertical close-up filling the frame exclusively with ${x.surface}, slow horizontal glide ${hands[i]}.${clean ? '' : ` Label ${i + 1}: "${x.code}" on line 1, "${x.label}" on line 2.`}`),
+    `SHOT LIST (${n + 3} clean cuts, smooth motorized gimbal motion, 15 seconds total):`,
+    '- 0:00–0:03: Calm eye-level wide vertical view of the entire dressed room with all its furniture and styling, slow continuous push-in. Clean frame, no text.',
+    '- 0:03–0:05: Medium vertical shot of the signature detail with the styled objects around it, slow vertical tilt. Clean frame, no text.',
+    ...f.map((x, i) => `- ${slots[i]}: Close vertical view of ${x.surface} with the edges, hardware and the light grazing them, slow horizontal glide ${hands[i]}.${clean ? '' : ` Label ${i + 1}: "${x.code}" on line 1, "${x.label}" on line 2.`}`),
     clean ? '- 0:11–0:15: Smooth slow-motion pull-back to the exact opening view of the room. Clean frame, no text.'
       : `- 0:11–0:15: Smooth slow-motion pull-back to the exact opening view of the room. All film labels are gone. Clean luxury outro inside vertical safe zones for the full final 4 seconds: "ARYAK" appears once in the center, set in an elegant high-contrast serif typeface, with a refined letter-by-letter motion reveal and a subtle soft white shimmer with a distinct soft dark drop shadow; completely static "PREMIUM SURFACE FILMS" directly beneath in tracked-out white sans-serif with soft dark drop shadow; completely static "+971 55 769 9100" above the bottom fifth of the frame over ${darkest?.surface || 'the lower cabinet fronts'} with a crisp dark drop shadow for 100% legibility.`,
     '',
-    ...(clean ? [] : ['ON-SCREEN LABELS (0:02–0:11 only):', 'Two short lines of crisp white geometric sans-serif text in the upper-middle third of each close-up with a soft dark drop shadow, connected by a thin white leader line ending in a small white dot anchored directly on that film\'s surface. Each label, line, and dot appears instantaneously from the first frame of its shot, stays completely static, and vanishes cleanly at the cut. Exact spelling only.', '']),
+    ...(clean ? [] : ['ON-SCREEN LABELS (0:05–0:11 only):', 'Two short lines of crisp white geometric sans-serif text in the upper-middle third of each close-up with a soft dark drop shadow, connected by a thin white leader line ending in a small white dot anchored directly on that film\'s surface. Each label, line, and dot appears instantaneously from the first frame of its shot, stays completely static, and vanishes cleanly at the cut. Exact spelling only.', '']),
     'LIGHTING & COLOR:',
-    'Soft, diffused neutral 5500K natural overcast daylight paired with neutral 5000K–5500K recessed under-cabinet LEDs, gentle grazing light across surfaces to reveal authentic matte texture and grain fidelity. Strictly neutral white balance, zero color cast, zero color grading.',
+    'Layered neutral 5000K–5500K light with real soft shadows and depth, never flat: soft daylight from the side through sheer curtains, a hidden cove light in the ceiling, slim wall-washers grazing the cabinetry to reveal its matte texture and grain, lit niches and shelves, lamps on. Strictly neutral white balance, zero color cast, zero color grading.',
     '',
     'AUDIO:',
     ...(clean ? ['Soft, minimal modern ambient piano, subtle room acoustics and delicate tactile brushing sound during hand glides. No dialogue, no voice-over, no singing.', '', 'EXCLUSIONS:', 'No on-screen text, no subtitles, no captions, no logos, no watermarks.']
@@ -554,7 +580,7 @@ You design the rooms that sell our decorative films: a client must look at the p
 - Never repeat a composition (the owner, 15/11: «we must be different»): your recent compositions are listed; change the room type, or at least the layout, the camera angle, the light and the key elements (no second island with drum pendants in front of a wall of tall doors). Rotate styles: Arabic contemporary, Japandi, organic modern, classic shaker, mid-century, minimal monolith, warm industrial, coastal Gulf villa; and rooms: kitchen, walk-in closet, wardrobe wall, TV wall, majlis, home office, library, vanity and bathroom, entrance and console, bedroom headboard wall, kids room, hotel suite, reception desk, dining sideboard.
 - The scene: ONE English paragraph of 160 to 230 words for an image model, written as the brief of an editorial photograph for a luxury interior magazine: the camera (a 24 to 28 mm lens, eye level, a three-quarter view from far enough back that the whole room and its full decor are in the frame: walls, floor, the edge of the ceiling, the furniture whole; never a close crop of one cabinet or corner; the camera always stands inside the room, never outside it (not in a courtyard, a garden, a garage or a doorway, never through a window or a glass door)), every door and drawer closed (never one half open), the light, the materials, each film named by the fronts it covers ("the tall wardrobe doors in film HZ812, its walnut grain running vertically, lit by a warm LED strip"). No people, no text, no logos.
 Answer with JSON only:
-{"title_fa":"a short Persian title","why_fa":"two or three Persian sentences for the owner: why these films work together and for whom","music":"one English line for the background music of this room's Reel: the mood, the instruments and the tempo, calm and elegant (no artist or song names)","inspiration_fa":"one Persian sentence: the idea of the day you used and its source, or empty","room":"the room in English","parts":[{"code":"HZ818","where":"upper kitchen cabinet doors","where_fa":"درهای کابینت بالا"}],"signature":"one English line: style, room, layout and its three key elements, camera angle","reel_open":"pair (the Reel opens on the films as cards side by side: for a pairing of two or three films) or texture (very close on the main film)","reveal":"always empty (the owner, 18/11: no open doors or drawers; every front is shown closed)","scene":"the English paragraph"}`;
+{"title_fa":"a short Persian title","why_fa":"two or three Persian sentences for the owner: why these films work together and for whom","music":"one English line for the background music of this room's Reel: the mood, the instruments and the tempo, calm and elegant (no artist or song names)","inspiration_fa":"one Persian sentence: the idea of the day you used and its source, or empty","room":"the room in English","parts":[{"code":"HZ818","where":"upper kitchen cabinet doors","where_fa":"درهای کابینت بالا"}],"signature":"one English line: style, room, layout and its three key elements, camera angle","dressing":"for the video (the owner, 29/11: «the scene is very plain, it has no detail at all»): one English paragraph of 90 to 130 words describing the fully dressed room, with no camera, no light and no film code: its size and layout, the joinery details (frames, shadow gaps, fluting, profiles, pulls, lit niches), the materials that are not films (stone, metal, glass, fabric, leather), the ceiling and the window, and ten to twelve named styled objects with their materials and colours","detail":"one English line: the room's single signature joinery detail, for a medium shot (for example: tall framed doors each outlined by a slim recessed light line)","reel_open":"pair (the Reel opens on the films as cards side by side: for a pairing of two or three films) or texture (very close on the main film)","reveal":"always empty (the owner, 18/11: no open doors or drawers; every front is shown closed)","scene":"the English paragraph"}`;
 
 /**
  * The owner's mark on a design picture (15/11): the ARYAK logo in the top corner and, along the bottom, a band with each film's swatch
@@ -999,7 +1025,7 @@ export class SocialDesk {
       if (!again.error) { const f2 = await filmsOf(again); const t2 = twinFilms(f2); if (t2.length < twins.length) { plan = again; films = f2; twins = t2; } }
     }
     if (inspiration) this.addTaste(`The owner's inspiration picture: ${plan.room}${note ? ` (${note})` : ''}`);
-    const prompt = geminiTemplate({ room: plan.room, films, person, clean }); // filled by code: no writer to drift (23/11)
+    const prompt = geminiTemplate({ room: plan.room, films, person, clean, dressing: plan.dressing || plan.scene, detail: plan.detail }); // filled by code: no writer to drift (23/11); the dressed room from the designer (29/11)
     this.remember({ ...plan, parts: films }); // only the films in the video join the round
     const round = this.colourRound();
     this.store.d.geminiLast = { codes: films.map((f) => f.code), at: this.now(), labels: !clean }; // the video he sends back ends with these codes; labelled by Gemini or not
