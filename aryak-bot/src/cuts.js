@@ -158,6 +158,13 @@ export function crossCheck(tracker, customer, lines, { now = Date.now(), windowD
   if (invoiced) { // the SAME pairing as «unbilled»: an invoice line of this customer and this code within +-windowDays of the cut, before OR after it (an invoice may come the day before the cut);
     // each invoice line is used up by what it takes (a margin is normal: a cut larger than its line still counts, but a line takes cuts only while some of it is left)
     const left = new Map(invoiced.map((inv) => [inv, Number(inv.qty) || 0]));
+    // live 29/11: «ART NO 107 AL EBDA 8M» was cut today, yet «not cut yet»: the 107 line of inv-10104 (25/11), which had already taken the cut of 25/11
+    // (marked by the program), took today's cut too. A cut marked with its invoice now uses up that invoice's line first.
+    for (const r of rows) {
+      if (r.left || !r.tracked?.number) continue;
+      const own = invoiced.find((inv) => String(inv.number || '') === String(r.tracked.number) && same(r, inv) && left.get(inv) > 0.0001);
+      if (own) left.set(own, Math.max(0, left.get(own) - r.qty));
+    }
     const tol = (q) => Math.max(1.5, 0.06 * q);
     for (const r of [...rows].sort((a, b) => a.at - b.at)) {
       if (!r.left) continue;
@@ -199,6 +206,8 @@ export function crossCheck(tracker, customer, lines, { now = Date.now(), windowD
     const missing = new Map();
     for (const r of rows) if (r.left && !taken.has(r)) missing.set(postLabel(r), [...(missing.get(postLabel(r)) || []), r]);
     for (const [k, list] of missing) {
+      const total = list.reduce((x, r) => x + r.qty, 0);
+      if (list[0].code !== 'CATALOG' && list[0].unit === 'm' && total <= 1 + 0.001) { samples.push(`${k}: sample ${amount(total, 'm')} on ${dm(list[0].at, timeZone)}, no invoice needed`); continue; } // the owner, 29/11: one metre not on an invoice is a sample
       if (log) log(`cross-check: cut ${k} of "${customer}" (post named: ${[...new Set(list.map((r) => r.post))].join(' | ')}) has no invoice line since ${dm(list[0].at, timeZone)}`);
       problems.push(`${k}: ${list[0].code === 'CATALOG' ? 'given' : 'cut'} ${amount(list.reduce((x, r) => x + r.qty, 0), list[0].unit)} on ${dm(list[0].at, timeZone)}${postQuote(list[0])}, not invoiced`);
     }

@@ -46,6 +46,7 @@ export function unbilled({ events, invoices, itemCodes = () => [], aliasOf = () 
     if (e.type === 'cut') {
       for (const l of e.lines || []) {
         if (!(Number(l.quantity) > 0) || l.invoiced) continue; // an invoice the program itself recorded takes the cut
+        if ((l.unit || 'm') === 'm' && Number(l.quantity) <= 1) continue; // one metre or less with no invoice is a sample (the owner, 29/11)
         const k = digits(l.code);
         const covered = his.some((x) => x.at >= e.at - DAY && x.codes.some((c) => digits(c) === k));
         if (!covered) add(e.customer || post, `${String(l.code).replace(/^ART\.?\s*NO\.?\s*/i, '')} ${Number(l.invoiceQuantity) > 0 ? l.invoiceQuantity : l.quantity}${l.unit === 'roll' ? ' roll' : l.unit === 'pcs' ? ' pcs' : 'm'} ${dm(e.at, timeZone)}`, e.ref, post, e.text);

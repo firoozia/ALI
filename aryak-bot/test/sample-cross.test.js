@@ -31,3 +31,24 @@ test('an invoice line dated long BEFORE the cut is another order (live 25/11: MA
   const dayBefore = [{ codes: ['214'], qty: 8, number: 'inv-1', at: NOW - DAY }];
   assert.equal(crossCheck(tracker, 'MASTER WOOD', [], { now: NOW, invoiced: dayBefore }).problems.length, 0, 'an invoice the day before the cut still takes it');
 });
+
+test('a cut already marked with its invoice uses up that line, so a new cut of the same code is not taken by it (live 29/11: AL EBDA 107)', () => {
+  const tracker = { events: [
+    { type: 'cut', ref: 'a', at: NOW - 4 * DAY, customer: 'AL EBDA AL MALKI KITCHEN', customerTyped: 'AL EBDA', lines: [{ code: '107', quantity: 30, unit: 'm', invoiced: { number: 'inv-10104', at: NOW - 4 * DAY } }] },
+    { type: 'cut', ref: 'b', at: NOW - 3600000, customer: 'AL EBDA AL MALKI KITCHEN', customerTyped: 'AL EBDA', lines: [{ code: '107', quantity: 8, unit: 'm' }] },
+  ] };
+  const invoiced = [{ codes: ['107', 'PVC FILM107'], qty: 30, number: 'inv-10104', at: NOW - 4 * DAY }];
+  const r = crossCheck(tracker, 'AL EBDA AL MALKI KITCHEN', [{ code: '107', qty: 8 }], { now: NOW, invoiced });
+  assert.ok(r.covered.some((x) => /^107: cut today/.test(x)), JSON.stringify(r));
+  assert.ok(!r.problems.some((x) => /107/.test(x)), JSON.stringify(r));
+});
+
+test('one metre cut and not on an invoice is a sample (the owner, 29/11)', () => {
+  const tracker = { events: [
+    { type: 'cut', ref: 'o', at: NOW - DAY, customer: 'MASTER WOOD', lines: [{ code: '512', quantity: 1, unit: 'm' }] },
+    { type: 'cut', ref: 't', at: NOW - DAY, customer: 'MASTER WOOD', lines: [{ code: '508', quantity: 2, unit: 'm' }] },
+  ] };
+  const r = crossCheck(tracker, 'MASTER WOOD', [], { now: NOW, invoiced: [] });
+  assert.deepEqual(r.samples, ['512: sample 1m on 24/11, no invoice needed']);
+  assert.deepEqual(r.problems, ['508: cut 2m on 24/11, not invoiced']);
+});
