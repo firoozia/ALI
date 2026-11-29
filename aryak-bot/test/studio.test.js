@@ -1312,7 +1312,7 @@ test('the deep Gemini session (the owner, 22/11: «build it all»): still first,
 });
 
 test('Atossa matches the Gem (the owner, 23/11): Gemini\'s mother prompt filled by code, labels from the catalogue names, the voice never says a code; a labelled video gets nothing written on it', async () => {
-  const { spokenCode, labelName, shortName, templateAsked, geminiTemplate } = await import('../src/social.js');
+  const { spokenCode, labelName, shortName, templateAsked, geminiTemplate, roomDressing } = await import('../src/social.js');
   assert.deepEqual(['HZ812', 'HZ801', 'HZ810', '126', '212', '101', '602', '1803', '1815', '1820', 'TS840'].map(spokenCode),
     ['H-Z eight-twelve', 'H-Z eight-oh-one', 'H-Z eight-ten', 'One-twenty-six', 'Two-twelve', 'One-oh-one', 'Six-oh-two', 'Eighteen-oh-three', 'Eighteen-fifteen', 'Eighteen-twenty', 'T-S eight-forty']);
   assert.equal(labelName('Warm greige matte'), 'GREIGE MATTE');
@@ -1342,6 +1342,9 @@ test('Atossa matches the Gem (the owner, 23/11): Gemini\'s mother prompt filled 
   const rich = geminiTemplate({ room: 'master bedroom', films, dressing: 'Shot with a 24 mm lens at eye level. A wardrobe wall in walnut HZ812 with a lit niche. Golden sun falls through sheers. An upholstered bed with linen bedding, a light grey wool rug, ribbed glass lamps and ARYAK art.', detail: 'tall framed doors outlined by a slim recessed light line' });
   assert.match(rich, /\nA wardrobe wall in walnut with a lit niche\. An upholstered bed with linen bedding, a light grey wool rug, ribbed glass lamps and art\.\nSignature detail: tall framed doors outlined by a slim recessed light line\./);
   assert.doesNotMatch(rich.split('SHOT LIST')[0], /24 mm|Golden|HZ812|ARYAK/);
+  const many = roomDressing(`A bedroom. ${Array.from({ length: 60 }, (_, k) => `object ${k} in linen`).join(', ')}.`, 40);
+  assert.match(many, /^A bedroom\. object 0 in linen, .*object \d+ in linen\.$/, 'a long list of objects is cut at a comma, never dropped');
+  assert.ok(many.split(' ').length <= 40);
   assert.match(fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'social.js'), 'utf8'), /dressing: plan\.dressing \|\| plan\.scene, detail: plan\.detail/, 'the plan reaches the prompt');
   assert.match(fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'filmwords.json'), 'utf8'), /"216": "Medium fresh mint sage-green solid, clearly green and never grey/, 'sage 216 came out grey twice with «dusty» and «muted»');
   // «طرح»: geminiLast says whether Gemini writes the labels

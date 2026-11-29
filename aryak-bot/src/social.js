@@ -395,7 +395,7 @@ const sentence = (t) => { const x = String(t || '').toLowerCase(); return x ? `$
 /** The dressed room for the video (the owner, 29/11: «the scene is very plain, it has no detail at all»): the designer's own paragraph in whole
  * sentences up to [max] words, without the camera and the light (the template says those), without a film code or the brand (only the labels
  * carry them) and without a tinting word. */
-export function roomDressing(text, max = 130, keepLight = false) {
+export function roomDressing(text, max = 170, keepLight = false) {
   const out = [];
   let words = 0;
   for (const raw of String(text || '').replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/)) {
@@ -403,7 +403,12 @@ export function roomDressing(text, max = 130, keepLight = false) {
     const t = raw.replace(TINT_WORDS, '').replace(/\bARYAK\b/gi, '').replace(/\b(?:in\s+)?(?:film\s+|code\s+)?(?:[A-Z]{1,3}\d{3,4}|\d{3,4})(?![\w%:.-]|\s*(?:mm|cm|m\b|metres|K\b))\b/g, '').replace(/\(\s*\)/g, '').replace(/\s+([,.])/g, '$1').replace(/\s{2,}/g, ' ').trim();
     const n = t.split(' ').filter(Boolean).length;
     if (!n) continue;
-    if (words + n > max) break;
+    if (words + n > max) { // a long list of objects is cut at its last comma or semicolon before the limit, never dropped whole (29/11)
+      const head = t.split(' ').slice(0, max - words).join(' ');
+      const cut = Math.max(head.lastIndexOf(','), head.lastIndexOf(';'));
+      if (cut > 20) out.push(`${head.slice(0, cut)}.`);
+      break;
+    }
     out.push(t);
     words += n;
   }
