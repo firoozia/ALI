@@ -2,7 +2,7 @@
 
 import { SEP, withEnd, withSeparators } from './separator.js';
 import { markAmounts } from './amount.js';
-import makeWASocket, { BufferJSON, DisconnectReason, downloadMediaMessage, isJidGroup, jidNormalizedUser, normalizeMessageContent, useMultiFileAuthState } from 'baileys';
+import makeWASocket, { BufferJSON, DisconnectReason, downloadMediaMessage, fetchLatestWaWebVersion, isJidGroup, jidNormalizedUser, normalizeMessageContent, useMultiFileAuthState } from 'baileys';
 import Anthropic from '@anthropic-ai/sdk';
 import pino from 'pino';
 import { createHash } from 'node:crypto';
@@ -116,6 +116,7 @@ import { acquireSingleInstance } from './singleinstance.js';
 import { TRANSLATE_SYSTEM, englishOut, isEnglishOut, setOutLang } from './outlang.js';
 import { applyTags } from './tags.js';
 import { makeReel } from './reel.js';
+import { waVersion } from './waversion.js';
 import { PublicBucket, TikTokClient, tiktokCommand } from './tiktok.js';
 import { GeminiImage, MetaClient, SocialDesk, SocialStore, approveDesignRequest, catalogRequest, conceptChoice, conceptsRequest, designEditRequest, designRequest, inspirationRequest, linkRequest, looksLikeDesignNote, parseSocialCommand, postRequest, reelRequest, retouchRequest } from './social.js';
 
@@ -4297,7 +4298,8 @@ async function onMessage(raw) {
 
 async function start() {
   const { state, saveCreds } = await useMultiFileAuthState(config.authDir);
-  sock = makeWASocket({ auth: state, logger: logger.child({ module: 'baileys' }, { level: 'warn' }) });
+  const version = await waVersion({ fetchLatest: () => fetchLatestWaWebVersion({}), dir: config.authDir, log: (m) => logger.warn(m) });
+  sock = makeWASocket({ auth: state, ...(version ? { version } : {}), logger: logger.child({ module: 'baileys' }, { level: 'warn' }) });
   const rawSend = sock.sendMessage.bind(sock);
   // EVERY message leaves through this one function; the guard decides whether the destination may be written to.
   const guarded = guardedSend({ rawSend, config, oneShot, isGroup: isJidGroup, known: { has: (j) => staffChats.has(j) || qboChats.has(j) }, ownIds: () => ownIds(), log: (s) => logger.warn(s), subjectOf: async (jid) => groups.get(jid)?.subject ?? (await groupInfo(jid)).subject });
@@ -4366,6 +4368,7 @@ async function start() {
     }
     if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode;
+      logger.warn(`WhatsApp connection closed (code ${code ?? '?'}: ${lastDisconnect?.error?.message || 'no reason'})`); // 405 = the version is too old (offline 1/12 to 2/12, nothing in the log)
       const next = afterClose({ loggedOut: code === DisconnectReason.loggedOut, registered: !!state.creds.registered });
       if (next === 'reconnect') setTimeout(start, 3000);
       else if (next === 'reset-and-wait') {
