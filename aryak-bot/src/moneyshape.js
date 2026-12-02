@@ -55,13 +55,31 @@ const digits = (s) => String(s || '').replace(/[۰-۹]/g, (d) => String('۰۱۲�
 /** Does the message hold an amount at all (a number that could be money: not a lone digit of a list, not a phone number)? */
 export const hasAmount = (text) => /(?<![\d.])\d{2,6}(?:[.,]\d+)?(?![\d])/.test(digits(text).replace(/(?<![A-Za-z0-9])0\d{8,}/g, ' ')) || AED_NEAR.test(digits(text));
 
+// «cleared» as the last word of a post that says something before it (a star after it is kept)
+const CLEARED_END = /(?<=\S)\s+clear(?:ed|d)?[\s.!]*(\*?)\s*$/i;
+/**
+ * The owner's reply to a bank message («Credited by cheque from awab 3409 aed Cleared»): { amount, name }, or null when the post does not end with
+ * «cleared» or has no amount with AED. It clears the payment it answers when the amounts are the same; it is never a payment of its own.
+ */
+export function clearedReply(text) {
+  const t = digits(text).replace(/\s+/g, ' ').trim();
+  if (!CLEARED_END.test(t)) return null;
+  const near = AED_NEAR.exec(t);
+  const amount = near ? Number(String(near[1] || near[2]).replace(/,/g, '')) : 0;
+  if (!(amount > 0)) return null;
+  const from = /\bfrom\s+(.+)$/i.exec(t.slice(0, near.index));
+  return { amount, name: from ? from[1].trim() : '' };
+}
+
 /**
  * The money of a message in the fixed shapes: { kind, name, amount, chequeDate? } (name: the customer, the employee, or what was paid for);
  * { kind, noAed: true, amount } when the shape is right but AED is missing beside the amount; null when it is not one of the shapes.
  * [group] 'confirmation' or 'expenses': each group has its own shapes (and the two that belong to both).
  */
 export function readMoneyShape(text, group = 'confirmation') {
-  const t = digits(text).replace(/\s+/g, ' ').trim();
+  const whole = digits(text).replace(/\s+/g, ' ').trim();
+  const cleared = CLEARED_END.test(whole); // «… 126 aed Cleared»: the money is cleared, the word is no part of the name
+  const t = whole.replace(CLEARED_END, ' $1').trim();
   const toks = t.split(' ');
   for (const shape of SHAPES) {
     if (shape.group !== 'both' && shape.group !== group) continue;
@@ -87,7 +105,7 @@ export function readMoneyShape(text, group = 'confirmation') {
     });
     name = name.replace(/\b(?:CASH|AED|DHS?|PDC|RECEIVED|FROM|BY\b.*$)/gi, ' ').replace(/[*:=,.\-–]+/g, ' ').replace(/\s+/g, ' ').trim();
     if (!(amount > 0)) return { kind: shape.kind, noAmount: true };
-    return { kind: shape.kind, name, amount, ...(invoices.length ? { invoices } : {}), ...(chequeDate ? { chequeDate } : {}), ...(/\*\s*$/.test(t) ? { noInvoice: true } : {}) };
+    return { kind: shape.kind, name, amount, ...(invoices.length ? { invoices } : {}), ...(chequeDate ? { chequeDate } : {}), ...(cleared ? { cleared: true } : {}), ...(/\*\s*$/.test(t) ? { noInvoice: true } : {}) };
   }
   return null;
 }

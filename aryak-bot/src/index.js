@@ -90,7 +90,7 @@ import { stockDiff, stockDiffFile } from './stockdiff.js';
 import { CutAliases, proposeAliases, sameBrand } from './cutaliases.js';
 import { SheetNameStore, applyCells, backupName, cellsOf, findQboName, overrideFor, planSheetNames, sheetCall, sheetPreviewText, sheetProblem } from './sheetnames.js';
 import { unbilled, unbilledText } from './unbilled.js';
-import { readMoneyShape, hasAmount, whatForText } from './moneyshape.js';
+import { clearedReply, readMoneyShape, hasAmount, whatForText } from './moneyshape.js';
 import { PaymentDups, cleanPaymentEvents, groupPaymentNotices, migrateOldPayments, paymentsText, sharedPaymentList } from './payments.js';
 import { AvailabilityDrafts, draftText, managerText, parseAvailabilityAsk, stateOf } from './availdraft.js';
 import { AllStatementPreviews, parseAllReply, previewAllText, selectOpen } from './allstatements.js';
@@ -899,10 +899,22 @@ async function trackGroup(raw, groupId, role) {
     if (det.clearInvoices) { markCleared(tracker, quotedId ? refOf(quotedId) : ''); trace(whereDet, 'tracker', `cleared ${det.clearInvoices.length} invoice(s)`); return; }
     if (det.ignore) { trace(whereDet, 'tracker', 'not a customer payment, left out'); return; }
     if (det.askWhat) { // the owner's rule (21/11): an amount not in the fixed shapes records nothing; the group is asked at once what it is for
+      // a reply ending with «cleared» to a payment of the SAME amount («Credited by cheque from awab 3409 aed Cleared»): that payment is cleared (and named
+      // when it had no name); it is no new payment and nothing is asked (the owner, 02/12)
+      const rc = quotedId ? clearedReply(text) : null;
+      if (rc) {
+        const refs = new Set([payRef(groupId, quotedId), ...Array.from({ length: 12 }, (_, i) => refOf(quotedId, i))]);
+        const row = tracker.events.find((e) => e.type === 'payment' && refs.has(e.ref) && Math.abs(Number(e.amount) - rc.amount) < 0.01);
+        if (row) {
+          tracker.update(row.ref, { cleared: true, ...(!row.customer && rc.name && looksLikeName(rc.name) ? { customer: canon(rc.name), customerTyped: rc.name, pendingName: false } : {}) });
+          trace(whereDet, 'tracker', 'a reply ending with «cleared» cleared the payment of the same amount it answers');
+          return;
+        }
+      }
       trace(whereDet, 'tracker', 'an amount not written in the money shapes: nothing recorded, the group is asked what it is for');
       if (!replayCtx.getStore()?.quiet && !officeAsked.has('what|' + raw.key.id)) {
         officeAsked.add('what|' + raw.key.id);
-        await deliver({ send: (...args) => sock.sendMessage(...args), chatId: groupId, content: whatForText(det.askWhat), quoted: raw, where: whereDet, log: (s) => logger.info(s) }).catch((e) => logger.warn('money question failed: ' + e.message));
+        await deliver({ send: (...args) => sock.sendMessage(...args), chatId: groupId, content: { text: whatForText(det.askWhat) }, quoted: raw, where: whereDet, log: (s) => logger.info(s) }).catch((e) => logger.warn('money question failed: ' + e.message));
       }
       return;
     }
@@ -911,7 +923,7 @@ async function trackGroup(raw, groupId, role) {
       if (!replayCtx.getStore()?.quiet && !officeAsked.has('aed|' + raw.key.id)) {
         officeAsked.add('aed|' + raw.key.id);
         const who = det.askAed.customers[0] || 'customer name';
-        await deliver({ send: (...args) => sock.sendMessage(...args), chatId: groupId, content: `Please write the amount with AED beside it, for example: ${({ transfer: 'TRANSFER BANK FROM', cheque: 'CHEQUE RECEIVED FROM', cash_to_boss: 'TRANSFER TO BOSS', salary_advance: 'ADVANCE TO' })[det.askAed.shape] || 'CASH RECEIVED FROM'} ${det.askAed.shape === 'cash_to_boss' ? '' : `${who} `}${det.askAed.amount} AED. Nothing was recorded.`, quoted: raw, where: whereDet, log: (s) => logger.info(s) }).catch((e) => logger.warn('AED question failed: ' + e.message));
+        await deliver({ send: (...args) => sock.sendMessage(...args), chatId: groupId, content: { text: `Please write the amount with AED beside it, for example: ${({ transfer: 'TRANSFER BANK FROM', cheque: 'CHEQUE RECEIVED FROM', cash_to_boss: 'TRANSFER TO BOSS', salary_advance: 'ADVANCE TO' })[det.askAed.shape] || 'CASH RECEIVED FROM'} ${det.askAed.shape === 'cash_to_boss' ? '' : `${who} `}${det.askAed.amount} AED. Nothing was recorded.` }, quoted: raw, where: whereDet, log: (s) => logger.info(s) }).catch((e) => logger.warn('AED question failed: ' + e.message));
       }
       return;
     }

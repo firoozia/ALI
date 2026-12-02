@@ -51,16 +51,16 @@ test('the stock block in each language keeps every figure, unit, code, size and 
 
 test('Persian stays exactly as before (the default)', () => {
   assert.equal(formatStaffStock(sheet, '229'), formatStaffStock(sheet, '229', '', 'fa'));
-  assert.match(formatStaffStock(sheet, '229'), /^موجودی کد 229 \(فیلم PVC\) کافی است\n- اندازه‌های ثبت‌شده: 0.30\*1400 و 0.35\*1400\n- آزاد: 1257.9 m\n- رزرو: 20 m\n- حداقل موجودی: 200 m\n- بسته: 9 بسته 120 m \+ باز: 35 m و 45 m و 8 m و 8 m و 8 m و 8 m و 2 قطعهٔ دیگر \(کل 1277.9 m\)\n- محل: Showroom، Warehouse 2$/);
+  assert.match(formatStaffStock(sheet, '229'), /^موجودی کد 229 \(فیلم PVC\) کافی است\n- اندازه‌های ثبت‌شده: 0.30\*1400 و 0.35\*1400\n- آزاد: 1257.9 m\n- رزرو: 20 m\n- حداقل موجودی: 200 m\n- بسته: 9 بسته 120 m \+ باز: \*35 m\* \+ \*45 m\* \+ \*8 m\* \+ \*8 m\* \+ \*8 m\* \+ \*8 m\* \+ 2 قطعهٔ دیگر \(کل 1277.9 m\)\n- محل: Showroom، Warehouse 2$/);
 });
 
 test('English, Arabic and Urdu: labels, warning line and the group name are translated', () => {
   const en = formatStaffStock(lowSheet, '229', '', 'en');
-  assert.match(en, /^Stock of code 229 \(PVC film\) is very low\n- Size: 0\.30\*1400\n- Free: 2\.5 m\n- Reserved: 20 m\n- Minimum stock: 200 m\n- Packages: open: 2\.5 m \(total 22\.5 m\)\n- Location: Showroom, Warehouse 2\n\n⚠️  Free stock is below the minimum stock \(200 m\)$/);
+  assert.match(en, /^Stock of code 229 \(PVC film\) is very low\n- Size: 0\.30\*1400\n- Free: 2\.5 m\n- Reserved: 20 m\n- Minimum stock: 200 m\n- Packages: open: \*2\.5 m\* \(total 22\.5 m\)\n- Location: Showroom, Warehouse 2\n\n⚠️  Free stock is below the minimum stock \(200 m\)$/);
   const ar = formatStaffStock(lowSheet, '229', '', 'ar');
-  assert.match(ar, /^مخزون الكود 229 \(فيلم PVC\) منخفض جدًا\n- الحجم: 0\.30\*1400\n- المتاح: 2\.5 m\n- المحجوز: 20 m\n- الحد الأدنى للمخزون: 200 m\n- العبوات: مفتوح: 2\.5 m \(الإجمالي 22\.5 m\)\n- الموقع: Showroom، Warehouse 2\n\n⚠️  المخزون المتاح أقل من الحد الأدنى \(200 m\)$/);
+  assert.match(ar, /^مخزون الكود 229 \(فيلم PVC\) منخفض جدًا\n- الحجم: 0\.30\*1400\n- المتاح: 2\.5 m\n- المحجوز: 20 m\n- الحد الأدنى للمخزون: 200 m\n- العبوات: مفتوح: \*2\.5 m\* \(الإجمالي 22\.5 m\)\n- الموقع: Showroom، Warehouse 2\n\n⚠️  المخزون المتاح أقل من الحد الأدنى \(200 m\)$/);
   const ur = formatStaffStock(lowSheet, '229', '', 'ur');
-  assert.match(ur, /^کوڈ 229 \(پی وی سی فلم\) کا اسٹاک بہت کم ہے\n- سائز: 0\.30\*1400\n- دستیاب: 2\.5 m\n- محفوظ شدہ: 20 m\n- کم از کم اسٹاک: 200 m\n- پیکٹ: کھلے ہوئے: 2\.5 m \(کل 22\.5 m\)\n- مقام: Showroom، Warehouse 2\n\n⚠️  دستیاب اسٹاک کم از کم اسٹاک \(200 m\) سے کم ہے$/);
+  assert.match(ur, /^کوڈ 229 \(پی وی سی فلم\) کا اسٹاک بہت کم ہے\n- سائز: 0\.30\*1400\n- دستیاب: 2\.5 m\n- محفوظ شدہ: 20 m\n- کم از کم اسٹاک: 200 m\n- پیکٹ: کھلے ہوئے: \*2\.5 m\* \(کل 22\.5 m\)\n- مقام: Showroom، Warehouse 2\n\n⚠️  دستیاب اسٹاک کم از کم اسٹاک \(200 m\) سے کم ہے$/);
   // Hindi has no table of its own: English words
   assert.match(formatStaffStock(lowSheet, '229', '', 'hi'), /^Stock of code 229/);
 });

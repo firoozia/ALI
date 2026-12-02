@@ -109,14 +109,14 @@ const L = {
 const wordsOf = (lang, units = false) => { const t = L[langOf(lang) === 'hi' ? 'en' : langOf(lang)] || L.fa; return units || !t.units ? t : { ...t, units: undefined }; }; // unit words (متر) only when asked: the older answers keep the sheet's own units
 const groupsOf = (lang) => GROUPS[langOf(lang) === 'hi' ? 'en' : langOf(lang)] || GROUPS.fa;
 
-/** "5 بسته 120 m + باز: 35 m و 45 m (کل 680 m)"; more than six open pieces: the first six, then "and N more". */
+/** "5 بسته 120 m + باز: *35 m* + *45 m* (کل 680 m)": the open rolls in WhatsApp bold, joined by + (the owner, 02/12); more than six: the first six, then "+ N more". */
 const packsLine = (s, unit, total, t) => {
   const parts = [];
   if (s.packs.length) parts.push(s.packs.map((p) => t.pack(p.count, num(p.qty), unit)).join(' + '));
   if (s.pieces.length) {
-    const shown = s.pieces.slice(0, MAX_PIECES).map((q) => `${num(q)} ${unit}`);
+    const shown = s.pieces.slice(0, MAX_PIECES).map((q) => `*${num(q)} ${unit}*`);
     const rest = s.pieces.length - shown.length;
-    parts.push(`${t.open}: ${shown.join(t.and)}${rest > 0 ? `${t.and}${t.more(rest)}` : ''}`);
+    parts.push(`${t.open}: ${shown.join(' + ')}${rest > 0 ? ` + ${t.more(rest)}` : ''}`);
   }
   return `${parts.length ? parts.join(' + ') : t.noPackages} ${t.total(num(total), unit)}`;
 };

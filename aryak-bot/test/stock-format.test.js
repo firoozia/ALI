@@ -50,14 +50,14 @@ test('packages line: closed packs + open pieces, total = free + reserved', () =>
     ...low,
     sizes: [{ size: '0.30*1400', free: 680, packages: 7, open: 2, limit: 200, reserved: 0, locations: ['Showroom'], packs: [{ qty: 120, count: 5 }], pieces: [35, 45] }],
   };
-  assert.match(formatStaffStock(r, '408'), /- بسته: 5 بسته 120 m \+ باز: 35 m و 45 m \(کل 680 m\)\n/);
+  assert.match(formatStaffStock(r, '408'), /- بسته: 5 بسته 120 m \+ باز: \*35 m\* \+ \*45 m\* \(کل 680 m\)\n/);
   assert.match(formatStaffStock(r, '408'), /کافی است/);
 });
 
 test('packages line: reserved counts in the total; only packs; only pieces; two pack sizes; nothing', () => {
   const row = (extra) => formatStaffStock({ ...low, sizes: [{ size: 's', free: 240, packages: 2, open: 0, limit: 200, ...extra }] }, '408');
   assert.match(row({ reserved: 120, packs: [{ qty: 120, count: 2 }], pieces: [] }), /- بسته: 2 بسته 120 m \(کل 360 m\)/);
-  assert.match(row({ free: 80, packs: [], pieces: [35, 45] }), /- بسته: باز: 35 m و 45 m \(کل 80 m\)/);
+  assert.match(row({ free: 80, packs: [], pieces: [35, 45] }), /- بسته: باز: \*35 m\* \+ \*45 m\* \(کل 80 m\)/);
   assert.match(row({ free: 220, packs: [{ qty: 120, count: 1 }, { qty: 100, count: 1 }], pieces: [] }), /- بسته: 1 بسته 120 m \+ 1 بسته 100 m \(کل 220 m\)/);
   assert.match(row({ free: 0, packs: [], pieces: [] }), /- بسته: بدون بسته \(کل 0 m\)/);
 });
@@ -89,7 +89,7 @@ test('code 229 from the sheet: ONE block for the code, the registered sizes in o
     '- آزاد: 1257.9 m',
     '- رزرو: 0 m',
     '- حداقل موجودی: 200 m',
-    '- بسته: 9 بسته 120 m + باز: 35 m و 45 m و 8 m و 8 m و 8 m و 8 m و 8 قطعهٔ دیگر (کل 1257.9 m)',
+    '- بسته: 9 بسته 120 m + باز: *35 m* + *45 m* + *8 m* + *8 m* + *8 m* + *8 m* + 8 قطعهٔ دیگر (کل 1257.9 m)',
     '- محل: Showroom، Warehouse 2',
   ].join('\n'));
 });
@@ -103,7 +103,7 @@ test('rows are added up: free, reserved, packs by pack size, pieces, places', ()
     ],
   }, '408');
   assert.match(t, /^موجودی کد 408 \(فیلم PVC\) کافی است\n- اندازه‌های ثبت‌شده: a و b\n- آزاد: 520 m\n- رزرو: 30 m\n/);
-  assert.match(t, /- بسته: 3 بسته 120 m \+ 1 بسته 100 m \+ باز: 60 m \(کل 550 m\)/);
+  assert.match(t, /- بسته: 3 بسته 120 m \+ 1 بسته 100 m \+ باز: \*60 m\* \(کل 550 m\)/);
   assert.match(t, /- محل: Showroom، Warehouse$/);
   assert.equal((t.match(/موجودی کد/g) || []).length, 1);
 });
@@ -145,16 +145,16 @@ test('a note (for example an unregistered size) comes first', () => {
 
 test('open pieces: up to six are listed, more are counted, the total stays', () => {
   const one = (pieces) => formatStaffStock({ ...low, sizes: [{ size: 's', free: 100, packages: pieces.length, open: pieces.length, limit: 50, packs: [], pieces }] }, '408');
-  assert.match(one([1, 2, 3, 4, 5, 6]), /- بسته: باز: 1 m و 2 m و 3 m و 4 m و 5 m و 6 m \(کل 100 m\)/);
-  assert.match(one([1, 2, 3, 4, 5, 6, 7]), /باز: 1 m و 2 m و 3 m و 4 m و 5 m و 6 m و 1 قطعهٔ دیگر \(کل 100 m\)/);
-  assert.match(one(Array(20).fill(1)), /و 14 قطعهٔ دیگر \(کل 100 m\)/);
+  assert.match(one([1, 2, 3, 4, 5, 6]), /- بسته: باز: \*1 m\* \+ \*2 m\* \+ \*3 m\* \+ \*4 m\* \+ \*5 m\* \+ \*6 m\* \(کل 100 m\)/);
+  assert.match(one([1, 2, 3, 4, 5, 6, 7]), /باز: \*1 m\* \+ \*2 m\* \+ \*3 m\* \+ \*4 m\* \+ \*5 m\* \+ \*6 m\* \+ 1 قطعهٔ دیگر \(کل 100 m\)/);
+  assert.match(one(Array(20).fill(1)), /\+ 14 قطعهٔ دیگر \(کل 100 m\)/);
 });
 
 test('a Persian answer for a company group: every unit is a Persian word, nothing in English (units option)', () => {
   const packs = { ...low, free: 1104.9, reserved: 0, sizes: [{ size: '0.30*1400', free: 1104.9, packages: 14, open: 4, limit: 200, packs: [{ qty: 120, count: 9 }], pieces: [5, 5, 3.7, 11.2] }], locations: ['Warehouse 2: 5', 'Showroom: 1'] };
   const t = formatStaffStock(packs, '109', '', 'fa', null, { units: true });
   assert.match(t, /- آزاد: 1104\.9 متر/); assert.match(t, /- رزرو: 0 متر/); assert.match(t, /- حداقل موجودی: 200 متر/);
-  assert.match(t, /- بسته: 9 بسته 120 متر \+ باز: 5 متر و 5 متر و 3\.7 متر و 11\.2 متر \(کل 1104\.9 متر\)/);
+  assert.match(t, /- بسته: 9 بسته 120 متر \+ باز: \*5 متر\* \+ \*5 متر\* \+ \*3\.7 متر\* \+ \*11\.2 متر\* \(کل 1104\.9 متر\)/);
   assert.ok(!/[ ]m\b/.test(t), t); // no Latin unit left
   assert.match(t, /- محل: Warehouse 2، Showroom$/m); // the places stay as the sheet has them
   // without the option the older answer keeps the sheet's own unit
