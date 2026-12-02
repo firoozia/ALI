@@ -2,6 +2,8 @@
 //   CASH RECEIVED FROM <customer> <amount> AED        money received in cash
 //   TRANSFER BANK FROM <customer> <amount> AED        money received by the bank («BANK TRANSFER FROM …» too)
 //   CHEQUE RECEIVED FROM <customer> <amount> AED      a cheque received (a date after it is the cheque's date)
+//   CREDITED BY CHEQUE FROM <customer> <amount> AED    money that reached the bank by a cheque (the owner, 02/12)
+//   CREDITED BY ACCOUNT [OMAN] FROM <customer> <amount> AED   money that reached the bank account (the owner, 02/12)
 //   TRANSFER TO BOSS <amount> AED                     cash handed to the boss
 //   CASH PAID FOR <what> <amount> AED                 a company expense paid in cash
 //   ADVANCE TO <employee> <amount> AED                a salary advance
@@ -19,6 +21,10 @@ const SAME = {
   CHEQUE: ['CHEQUE', 'CHEQ', 'CHECK', 'CHEK', 'CHQ', 'CHEAQUE', 'CHEQUES', 'CHECQUE', 'CHAQUE'],
   PAID: ['PAID', 'PAYED', 'PAD', 'PIAD'],
   FOR: ['FOR', 'FRO', 'FOE'],
+  CREDITED: ['CREDITED', 'CREDIT', 'CREDITTED', 'CREDITD', 'CREDETED', 'CRDITED'],
+  BY: ['BY'],
+  ACCOUNT: ['ACCOUNT', 'ACOUNT', 'ACCOUNTS', 'ACCONT', 'ACCUNT', 'AC', 'ACC'],
+  OMAN: ['OMAN'],
   ADVANCE: ['ADVANCE', 'ADVANS', 'ADVANSE', 'ADVENCE', 'ADVNCE', 'ADVANCED'],
 };
 /** The edit distance of two short words (one slip in four letters is a slip). */
@@ -34,7 +40,7 @@ export function sameWord(typed, key) {
   const w = String(typed || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!w) return false;
   if (SAME[key].includes(w)) return true;
-  if (key === 'TO' || key === 'FOR') return false; // short words: only the spellings listed
+  if (['TO', 'FOR', 'BY', 'OMAN'].includes(key)) return false; // short words, and a word one letter from a name (OMAR): only the spellings listed
   const allow = w.length >= 7 ? 2 : 1;
   return SAME[key].some((s) => Math.abs(s.length - w.length) <= allow && dist(w, s) <= allow);
 }
@@ -45,6 +51,10 @@ const SHAPES = [
   { words: ['TRANSFER', 'BANK', '[FROM]'], kind: 'transfer', group: 'confirmation' },
   { words: ['BANK', 'TRANSFER', '[FROM]'], kind: 'transfer', group: 'confirmation' },
   { words: ['CHEQUE', 'RECEIVED', '[FROM]'], kind: 'cheque', group: 'confirmation' },
+  { words: ['CREDITED', 'BY', 'CHEQUE', '[FROM]'], kind: 'cheque', group: 'confirmation', credited: true },
+  { words: ['CREDITED', 'BY', 'ACCOUNT', '[OMAN]', '[FROM]'], kind: 'transfer', group: 'confirmation', credited: true },
+  { words: ['CREDITED', 'BY', 'TRANSFER', '[FROM]'], kind: 'transfer', group: 'confirmation', credited: true },
+  { words: ['CREDITED', 'BY', 'BANK', '[FROM]'], kind: 'transfer', group: 'confirmation', credited: true },
   { words: ['TRANSFER', 'TO', 'BOSS'], kind: 'cash_to_boss', group: 'both' },
   { words: ['CASH', 'PAID', '[FOR]'], kind: 'cash_expense', group: 'expenses' },
   { words: ['ADVANCE', 'TO'], kind: 'salary_advance', group: 'both' },
@@ -105,14 +115,31 @@ export function readMoneyShape(text, group = 'confirmation') {
     });
     name = name.replace(/\b(?:CASH|AED|DHS?|PDC|RECEIVED|FROM|BY\b.*$)/gi, ' ').replace(/[*:=,.\-–]+/g, ' ').replace(/\s+/g, ' ').trim();
     if (!(amount > 0)) return { kind: shape.kind, noAmount: true };
-    return { kind: shape.kind, name, amount, ...(invoices.length ? { invoices } : {}), ...(chequeDate ? { chequeDate } : {}), ...(cleared ? { cleared: true } : {}), ...(/\*\s*$/.test(t) ? { noInvoice: true } : {}) };
+    return { kind: shape.kind, name, amount, ...(invoices.length ? { invoices } : {}), ...(chequeDate ? { chequeDate } : {}), ...(cleared ? { cleared: true } : {}), ...(shape.credited ? { credited: true } : {}), ...(/\*\s*$/.test(t) ? { noInvoice: true } : {}) };
   }
   return null;
+}
+
+/**
+ * «Credited by …» tells about money the group has usually seen already (the bank's SMS, a receipt), so it must not be counted twice. The payment it
+ * speaks of: the one it answers, else the only nameless one of that amount, else one of the same customer, all within [days]; null when it is new.
+ * A payment of another customer is never taken.
+ */
+export function rowOfCredit(events, ev, { quotedRefs = new Set(), sameName = (a, b) => a === b, days = 3 } = {}) {
+  const rows = (events || []).filter((e) => e.type === 'payment' && ['cash', 'cheque', 'transfer', 'receipt'].includes(e.kind)
+    && Math.abs(Number(e.amount) - Number(ev.amount)) < 0.01 && Math.abs(e.at - ev.at) <= days * 86400000);
+  const same = (e) => [e.customer, e.customerTyped].some((n) => n && [ev.customer, ev.customerTyped].some((m) => m && sameName(n, m)));
+  const answered = rows.find((e) => quotedRefs.has(e.ref) && (!e.customer || same(e)));
+  if (answered) return answered;
+  const named = rows.find((e) => e.customer && same(e));
+  if (named) return named;
+  const nameless = rows.filter((e) => !e.customer);
+  return nameless.length === 1 ? nameless[0] : null;
 }
 
 /** The question asked in the group for a message with an amount that is not one of the shapes. */
 export function whatForText(group = 'confirmation') {
   return group === 'expenses'
     ? 'What is this amount for? Nothing was recorded. Please write it as: CASH PAID FOR <what> <amount> AED, ADVANCE TO <name> <amount> AED, or TRANSFER TO BOSS <amount> AED.'
-    : 'What is this amount for? Nothing was recorded. Please write it as: CASH RECEIVED FROM <customer> <amount> AED, TRANSFER BANK FROM <customer> <amount> AED, CHEQUE RECEIVED FROM <customer> <amount> AED, or TRANSFER TO BOSS <amount> AED.';
+    : 'What is this amount for? Nothing was recorded. Please write it as: CASH RECEIVED FROM <customer> <amount> AED, TRANSFER BANK FROM <customer> <amount> AED, CHEQUE RECEIVED FROM <customer> <amount> AED, CREDITED BY CHEQUE FROM <customer> <amount> AED, CREDITED BY ACCOUNT FROM <customer> <amount> AED, or TRANSFER TO BOSS <amount> AED.';
 }

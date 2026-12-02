@@ -90,7 +90,7 @@ import { stockDiff, stockDiffFile } from './stockdiff.js';
 import { CutAliases, proposeAliases, sameBrand } from './cutaliases.js';
 import { SheetNameStore, applyCells, backupName, cellsOf, findQboName, overrideFor, planSheetNames, sheetCall, sheetPreviewText, sheetProblem } from './sheetnames.js';
 import { unbilled, unbilledText } from './unbilled.js';
-import { clearedReply, readMoneyShape, hasAmount, whatForText } from './moneyshape.js';
+import { clearedReply, rowOfCredit, readMoneyShape, hasAmount, whatForText } from './moneyshape.js';
 import { PaymentDups, cleanPaymentEvents, groupPaymentNotices, migrateOldPayments, paymentsText, sharedPaymentList } from './payments.js';
 import { AvailabilityDrafts, draftText, managerText, parseAvailabilityAsk, stateOf } from './availdraft.js';
 import { AllStatementPreviews, parseAllReply, previewAllText, selectOpen } from './allstatements.js';
@@ -956,6 +956,15 @@ async function trackGroup(raw, groupId, role) {
       const event = { ...ev, customer: canon(ev.customer), customerTyped: ev.customer, at: nowAt(), ref: refOf(raw.key.id, i), ...(role === 'delivery' ? { msg: raw.key.id, text: String(text).slice(0, 200) } : {}), ...(role === 'payment' ? { text: String(text).slice(0, 300) } : {}), ...(role === 'cut' ? { text: String(text).slice(0, 160) } : {}) };
       const pn = lastPayName.get(groupId); // the name posted just before a nameless payment
       if (role === 'payment' && !event.customer && pn && nowAt() - pn.at < 10 * 60 * 1000) { event.customer = canon(pn.customer); event.customerTyped = pn.customer; delete event.pendingName; trace(whereDet, 'tracker', 'the payment took the name posted just before it'); }
+      if (role === 'payment' && ev.credited) { // «Credited by cheque from X 3409 aed»: the money is usually recorded already (the bank's SMS): named and cleared there, never counted twice
+        const quotedRefs = quotedId ? new Set([payRef(groupId, quotedId), ...Array.from({ length: 12 }, (_, k) => refOf(quotedId, k))]) : new Set();
+        const row = rowOfCredit(tracker.events, event, { quotedRefs, sameName: (a, b) => sameStop(a, b, nameAlias) });
+        if (row) {
+          tracker.update(row.ref, { ...(!row.customer && event.customer ? { customer: event.customer, customerTyped: event.customerTyped, pendingName: false } : {}), ...(event.cleared ? { cleared: true } : {}) });
+          trace(whereDet, 'tracker', 'a «credited by» post: the payment already recorded was named or cleared, nothing new was counted');
+          continue;
+        }
+      }
       if (role === 'payment' && quotedId && await replyToPayment({ raw, groupId, content, quotedId, event })) continue;
       if (isDuplicatePayment(tracker, event)) { trace(whereDet, 'tracker', 'the same payment was already recorded minutes ago: counted once'); continue; }
       if (event.customer && ev.customer && !sameStop(ev.customer, event.customer, nameAlias)) logger.info(`tracker: "${ev.customer}" was recorded as "${event.customer}" (${rowOfName(ev.customer) ? 'customer-group row' : 'alias map'}) — say "explain name ${ev.customer}" to see why`);

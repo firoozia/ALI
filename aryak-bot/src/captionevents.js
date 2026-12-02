@@ -79,7 +79,7 @@ export function eventsFromCaption(role, text) {
       if (shape && shape.amount > 0) {
         if (shape.kind === 'cash_to_boss' || shape.kind === 'salary_advance') return { events: [{ type: 'payment', kind: shape.kind, customer: '', amount: shape.amount, currency: 'AED', lines: [], ...(shape.kind === 'salary_advance' && shape.name ? { employee: shape.name } : {}) }] };
         const who = stripPaymentWords(shape.name || ''); // «CASH RECEIVED FROM receipt + clear 115 AED»: no name
-        return { events: [{ type: 'payment', kind: shape.kind, customer: who, amount: shape.amount, ...(shape.invoices?.length ? { invoices: shape.invoices } : {}), currency: 'AED', lines: [], ...(who ? {} : { pendingName: true }), ...(shape.chequeDate ? { chequeDate: shape.chequeDate } : {}), ...(shape.cleared ? { cleared: true } : {}), ...(shape.noInvoice ? { noInvoice: true } : {}) }] };
+        return { events: [{ type: 'payment', kind: shape.kind, customer: who, amount: shape.amount, ...(shape.invoices?.length ? { invoices: shape.invoices } : {}), currency: 'AED', lines: [], ...(who ? {} : { pendingName: true }), ...(shape.chequeDate ? { chequeDate: shape.chequeDate } : {}), ...(shape.cleared ? { cleared: true } : {}), ...(shape.credited ? { credited: true } : {}), ...(shape.noInvoice ? { noInvoice: true } : {}) }] };
       }
       const withoutInvoiceNumbers = String(text || '').replace(/(?:\binv(?:oice)?s?\b|فاکتور)\.?\s*(?:no\.?|number|#|شماره)?\s*[-:#]?\s*\d{3,6}(?:\s*[/,&]\s*\d{3,6})*/gi, ' ');
       // an order line, a product code to check, a date with a name and a stock question have no amount of money: ignored as before
