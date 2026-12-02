@@ -906,7 +906,7 @@ async function trackGroup(raw, groupId, role) {
         const refs = new Set([payRef(groupId, quotedId), ...Array.from({ length: 12 }, (_, i) => refOf(quotedId, i))]);
         const row = tracker.events.find((e) => e.type === 'payment' && refs.has(e.ref) && Math.abs(Number(e.amount) - rc.amount) < 0.01);
         if (row) {
-          tracker.update(row.ref, { cleared: true, ...(!row.customer && rc.name && looksLikeName(rc.name) ? { customer: canon(rc.name), customerTyped: rc.name, pendingName: false } : {}) });
+          tracker.update(row.ref, { cleared: true, ...(row.kind === 'cheque' && !row.clearedAt ? { clearedAt: nowAt() } : {}), ...(!row.customer && rc.name && looksLikeName(rc.name) ? { customer: canon(rc.name), customerTyped: rc.name, pendingName: false } : {}) });
           trace(whereDet, 'tracker', 'a reply ending with «cleared» cleared the payment of the same amount it answers');
           return;
         }
@@ -960,7 +960,7 @@ async function trackGroup(raw, groupId, role) {
         const quotedRefs = quotedId ? new Set([payRef(groupId, quotedId), ...Array.from({ length: 12 }, (_, k) => refOf(quotedId, k))]) : new Set();
         const row = rowOfCredit(tracker.events, event, { quotedRefs, sameName: (a, b) => sameStop(a, b, nameAlias) });
         if (row) {
-          tracker.update(row.ref, { ...(!row.customer && event.customer ? { customer: event.customer, customerTyped: event.customerTyped, pendingName: false } : {}), ...(event.cleared ? { cleared: true } : {}) });
+          tracker.update(row.ref, { ...(!row.customer && event.customer ? { customer: event.customer, customerTyped: event.customerTyped, pendingName: false } : {}), ...(event.cleared ? { cleared: true, ...(row.kind === 'cheque' && !row.clearedAt ? { clearedAt: event.at } : {}) } : {}) });
           trace(whereDet, 'tracker', 'a «credited by» post: the payment already recorded was named or cleared, nothing new was counted');
           continue;
         }

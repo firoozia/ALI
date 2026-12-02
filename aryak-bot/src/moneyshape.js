@@ -129,6 +129,12 @@ export function rowOfCredit(events, ev, { quotedRefs = new Set(), sameName = (a,
   const rows = (events || []).filter((e) => e.type === 'payment' && ['cash', 'cheque', 'transfer', 'receipt'].includes(e.kind)
     && Math.abs(Number(e.amount) - Number(ev.amount)) < 0.01 && Math.abs(e.at - ev.at) <= days * 86400000);
   const same = (e) => [e.customer, e.customerTyped].some((n) => n && [ev.customer, ev.customerTyped].some((m) => m && sameName(n, m)));
+  // a cheque he received earlier and that the bank credits now is ONE payment: the open cheque row is the one (the bank's nameless message is already
+  // paired with it in the reports; naming that message would count the money twice: the dandy cheque of 21/11, credited 25/11)
+  if (ev.kind === 'cheque') {
+    const cheque = (events || []).filter((e) => e.type === 'payment' && e.kind === 'cheque' && !e.cleared && Math.abs(Number(e.amount) - Number(ev.amount)) < 0.01 && e.at <= ev.at && ev.at - e.at <= 60 * 86400000 && same(e)).sort((a, b) => b.at - a.at)[0];
+    if (cheque) return cheque;
+  }
   const answered = rows.find((e) => quotedRefs.has(e.ref) && (!e.customer || same(e)));
   if (answered) return answered;
   const named = rows.find((e) => e.customer && same(e));

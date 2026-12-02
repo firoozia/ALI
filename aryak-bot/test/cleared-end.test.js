@@ -8,6 +8,8 @@ import { deliver } from '../src/photoflow.js';
 import { formatStaffStock } from '../src/stock-format.js';
 
 // Made-up names and amounts.
+import { cleanPaymentEvents } from '../src/payments.js';
+
 test('«Cleared» at the end of a money post clears it and is no part of the name (the owner, 02/12)', () => {
   for (const t of ['Cash received from Zeta Work \n126 aed \nCleared', 'CASH RECEIVED FROM Zeta Work 126 AED CLEARED.', 'cash recived from Zeta Work 126 aed clear']) {
     const e = eventsFromCaption('payment', t).events[0];
@@ -70,6 +72,27 @@ test('a «credited by» post is never counted twice: it names the payment alread
   assert.equal(rowOfCredit([row('a', 3409)], ev(3409, 'zeta', 24 * 5)), null, 'five days later is another payment');
   assert.equal(rowOfCredit([row('a', 3409.5)], ev(3409, 'zeta')), null);
   assert.equal(rowOfCredit([row('a', 3409, '', { kind: 'cash_to_boss' })], ev(3409, 'zeta')), null, 'money out is never a customer\'s');
+  // a cheque received four days before and credited now: the open cheque row, not the nameless bank message it is paired with
+  const chq = row('c', 15817, 'zeta', { kind: 'cheque', at: at - 4 * 86400000 }); const sms = row('s', 15817);
+  const credit = { ...ev(15817, 'zeta'), kind: 'cheque' };
+  assert.equal(rowOfCredit([chq, sms], credit, { quotedRefs: new Set(['s']) }).ref, 'c');
+  assert.equal(rowOfCredit([{ ...chq, cleared: true }, sms], credit, { quotedRefs: new Set(['s']) }).ref, 's', 'a cheque already cleared is another payment');
+  assert.equal(rowOfCredit([{ ...chq, customer: 'nova' }, sms], credit, { quotedRefs: new Set(['s']) }).ref, 's', 'another customer\'s cheque is never taken');
   const index = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'index.js'), 'utf8');
   assert.ok(index.indexOf('rowOfCredit(tracker.events') < index.indexOf('await replyToPayment({ raw, groupId, content, quotedId, event })) continue;'), 'looked up before a reply can make a second row');
+});
+
+test('a cheque the owner marked cleared and the bank message about it are one payment', () => {
+  const at = Date.parse('2026-12-01T08:00:00Z'); const DAY = 86400000;
+  const sms = (extra = {}) => ({ type: 'payment', kind: 'cash', ref: 's', amount: 15817, customer: '', pendingName: true, at, text: 'Your AC No: XXXX1234 is credited with AED 15817.00 for Outward Cheque Clearing.', ...extra });
+  const chq = (extra = {}) => ({ type: 'payment', kind: 'cheque', ref: 'c', amount: 15817, customer: 'zeta doors', at: at - 4 * DAY, text: 'cheque received from zeta doors 15817 aed', ...extra });
+  const refs = (...events) => cleanPaymentEvents({ events }).map((e) => e.ref).sort().join(',');
+  assert.equal(refs(chq(), sms()), 'c', 'open: as before');
+  assert.equal(refs(chq({ cleared: true }), sms()), 'c', 'cleared by his word');
+  assert.equal(refs(chq({ cleared: true }), sms({ customer: 'zeta doors', pendingName: false, cleared: true })), 'c', 'and the bank message named after it');
+  assert.equal(refs(chq({ cleared: true }), sms({ customer: 'nova kitchen', pendingName: false })), 'c,s', 'the money of another customer is another payment');
+  assert.equal(refs(chq({ cleared: true, clearedAt: at - 12 * DAY, at: at - 20 * DAY }), sms()), 'c,s', 'a cheque cleared long before is another payment');
+  assert.equal(refs(chq({ cleared: true, at: at - 40 * DAY }), sms()), 'c,s', 'older than 30 days');
+  assert.equal(refs(chq({ cleared: true }), sms(), sms({ ref: 's2', at: at + DAY })), 'c,s2', 'one cheque closes one bank message only');
+  assert.equal(refs(chq({ cleared: true }), chq({ ref: 'd', customer: 'nova kitchen', cleared: true }), sms()), 'c,d,s', 'two that fit: no guess');
 });
