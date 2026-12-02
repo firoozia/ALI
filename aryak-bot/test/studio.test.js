@@ -39,6 +39,7 @@ async function studio({ routes = {}, research = null, reel = null, reelAuto = tr
   const desk = new SocialDesk({ client: client(g.fetchImpl), store: new SocialStore(''), catalogDir: cat, mediaDir: tmp('media-'), research, reel, cfg: { contact: '+971000', reelAuto, reveal, roomFirst, reelMotion },
     imager: { enabled: true, make: async (r) => { made.push(r); return { image: await pic(made.length === 1 ? '#806040' : '#402010'), mime: 'image/jpeg' }; } },
     write: async (r) => { writes.push(r); return r.kind === 'clean-check' ? '{"text":false,"collage":false,"mismatch":"","hidden":false}' : r.kind === 'check-change' ? '{"done":true,"missing":""}' : r.kind === 'design-plan' ? JSON.stringify(plan) : r.kind === 'focus' ? '{"x":0.7,"y":0.3}' : 'Design idea with Code HZ812.'; } });
+  desk.filmClass = () => null; // two woods in the test catalogue; the locked rules have their own tests (designrules.test.js)
   return { desk, writes, made, g };
 }
 
@@ -1308,7 +1309,7 @@ test('the deep Gemini session (the owner, 22/11: «build it all»): still first,
   const index = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'index.js'), 'utf8');
   assert.match(index, /if \(d\.video\) await socialSay\(d\.video\);/);
   const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'social.js'), 'utf8');
-  assert.match(src, /look the same on camera \(the same kind and almost the same colour\); keep only one of each pair/, 'the designer chooses again once');
+  assert.match(src, /look the same on camera, the same kind and almost the same colour; keep only one of each pair/, 'the designer chooses again once');
 });
 
 test('Atossa matches the Gem (the owner, 23/11): Gemini\'s mother prompt filled by code, labels from the catalogue names, the voice never says a code; a labelled video gets nothing written on it', async () => {
@@ -1383,9 +1384,10 @@ test('the round of colours (the owner, 23/11): no colour comes back until every 
     const listed = [...r.prefix.matchAll(/^(HZ\d+):/gm)].map((m) => m[1]);
     const owed = /not been shown yet in this round of the catalogue: ([^.]+)\./.exec(r.text)?.[1].split(', ') || [];
     const pick = [...owed, ...listed.filter((c) => !owed.includes(c))].slice(0, 3);
-    return JSON.stringify({ title_fa: 'طرح', room: 'kitchen', parts: [...pick, 'HZ801'].map((code) => ({ code, where: 'doors' })), scene: 'A kitchen.' });
+    return JSON.stringify({ title_fa: 'طرح', room: 'kitchen', parts: [...pick, 'HZ801'].map((code, k) => ({ code, where: `doors ${k}` })), scene: 'A kitchen.' });
   };
   const desk = new SocialDesk({ client: client(fakeGraph({}).fetchImpl), store: new SocialStore(''), catalogDir: cat, mediaDir: tmp('media-'), cfg: { designMode: 'gemini' }, imager: { enabled: false }, write });
+  desk.filmClass = () => null; // the plain round, without the balance rule
   desk.ensureNames = async () => 0; desk.researchTrends = async () => 0; desk.challenge = async () => [];
   const seen = [];
   for (let i = 0; i < 4; i++) { const d = await desk.draftDesign({}); seen.push(d.swatches.map((s) => s.code)); if (i === 0) assert.match(d.text, /دور 1 رنگ‌ها: 3 از 10 رنگ نشان داده شده/); }

@@ -5,6 +5,7 @@
 //   3. the first look at the accounts only marks what is there as seen (old comments are never brought up again).
 // The comments and messages are read by polling (no public web address is needed); a failing source is reported, never fatal.
 
+import { canBalance, filmClass, ruleFaults } from './designrules.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -457,6 +458,34 @@ export function geminiTemplate({ room = '', films = [], person = false, clean = 
         '', 'EXCLUSIONS:', 'No spoken codes or numbers, no duplicate on-screen brand names, no subtitles, no captions, no watermarks, no extra text anywhere on screen.']),
   ].join('\n');
 }
+/** The prompt of a design from the owner's photo (02/12): Gemini sees the photo itself beside the samples and designs the room, the prompt only
+ * says the films, the labels and the ending. His own videos made from a photo were far richer than ours from words alone; tested on his wardrobe
+ * photo: rich, the colours no worse, and the ending right once it was the first shot again with the number on the dark front. */
+export function geminiPhotoTemplate({ room = '', films = [], person = false, clean = false } = {}) {
+  const f = films.slice(0, 3).map((x) => ({ ...x, surface: surfaceOf(x.where), label: shortName(x.name) || x.code }));
+  const n = f.length;
+  const ref = `Image ${n + 1}`;
+  const count = ['', 'one close view', 'two close views, one per film', 'three close views, one per film'][n];
+  const lum = (x) => { const m = /^#?([0-9A-F]{2})([0-9A-F]{2})([0-9A-F]{2})$/i.exec(x.tone?.hex || ''); return m ? 0.2126 * parseInt(m[1], 16) + 0.7152 * parseInt(m[2], 16) + 0.0722 * parseInt(m[3], 16) : 999; };
+  const darkest = [...f].sort((x, y) => lum(x) - lum(y))[0]?.surface || 'the darkest fronts';
+  const light = (x) => (lum(x) < 999 && lum(x) > 190 ? `; brightly lit, as light as Image ${f.indexOf(x) + 1}, never darker or yellower` : '');
+  return [
+    `${ref} is the room to follow (ignore any phone screen, app button, text, logo or watermark on it). Design a richer, more modern version of it as ${roomOf(room)} in a luxury Dubai villa: keep its room type, layout, main furniture, joinery character and camera side, and add your own best joinery details, furniture, styling and layered lighting. You are the designer; make it as detailed and current as you can.`,
+    '',
+    `${n === 1 ? 'Image 1 is a film colour' : `Images 1 to ${n} are film colours`} for the fronts, never objects in the room. Match each colour exactly, dead matte:`,
+    ...f.map((x, i) => `- Image ${i + 1} (${plainWords(x.words, 16)}) ONLY on ${x.surface}${light(x)}.`),
+    `${ref} gives only ideas and is never shown itself. Take no colour from it. Films are only on vertical fronts, never on a worktop or floor. All doors and drawers stay closed.`,
+    ...(person ? ['', GEMINI_PERSON.replace('In the pull back', 'In the final shot').replace('{SURFACE}', f[0]?.surface || 'the cabinet doors')] : []),
+    '',
+    '15 seconds, vertical 9:16, full frame, bright, even, strictly neutral 5500K light, one single room in every shot: the same walls, furniture, lamps, ceiling and floor, and every joinery detail in the same place, from the first frame to the last.',
+    '0:00-0:04 slow push-in on the whole dressed room, no text.',
+    `0:04-0:11 ${count}, a designer's hand touching each matte front.${clean ? ' No text.' : ` A static two-line label, complete and sharp from its first frame, large bold white with a dark shadow, code above name, with a thin white line and dot on that front: ${f.map((x) => '"' + x.code + '" "' + x.label + '"').join(', then ')}.`}`,
+    clean ? '0:11-0:15 return to the exact first shot of 0:00 (same camera, same furniture, same walls). No text.'
+      : `0:11-0:15 return to the exact first shot of 0:00 (same camera, same furniture, same walls), labels gone. Flat to the screen and centred, never tilted or painted on the furniture: "ARYAK" large in an elegant white serif with a soft shimmer, "PREMIUM SURFACE FILMS" under it, "+971 55 769 9100" below it, large bold white with a dark shadow, in front of ${darkest}, never over a light floor or rug; all static and sharp.`,
+    clean ? 'Soft piano and quiet room sounds. No dialogue, no voice-over, no singing. No on-screen text, no logos, no watermarks.'
+      : `Soft piano. A calm British woman says only ${f.map((x) => `"${sentence(x.label)}"`).join(', ')} and at the end "Ah-ree-ak. Premium surface films." No codes or numbers spoken. No other text.`,
+  ].join('\n');
+}
 /** «بدون برچسب»: a clean video with no labels and no voice (Atossa then writes the codes on it); «دو رنگ»: two films. Each taken out of the note. */
 export function templateAsked(note) {
   let t = String(note || '');
@@ -844,6 +873,7 @@ export const PILLARS = {
 
 export class SocialDesk {
   constructor({ client, store, write, research = null, reel = null, tiktok = null, bucket = null, cfg = {}, mediaDir = '', catalogDir = '', brandDir = '', imager = null, waStatus = null, log = () => {}, now = () => Date.now() }) {
+    this.filmClass = filmClass;
     Object.assign(this, { client, store, write, research, reel, tiktok, bucket, cfg, mediaDir, catalogDir, brandDir, imager, waStatus, log, now });
   }
   get enabled() { return this.client.hasIg || this.client.hasFb; }
@@ -933,15 +963,21 @@ export class SocialDesk {
   }
 
   /** The designer's plan: { title_fa, why_fa, room, parts: [{ code, where, where_fa }], scene } or { error }. */
-  async designPlan({ code = '', note = '', inspiration = null, pillar = '' } = {}) {
+  async designPlan({ code = '', note = '', inspiration = null, pillar = '', named = [] } = {}) {
     const all = this.catalog();
     const d = this.store.d;
     // the round of colours (the owner, 23/11: «no colour comes back until every colour has been shown once»): the designer sees only the
     // films not shown yet in this round; near its end (fewer than ROUND_TAIL left) she sees them all and must use the ones still owed
     const round = this.colourRound();
-    const tail = round.fresh.length < ROUND_TAIL;
-    const pool = tail ? Object.keys(all) : [...round.fresh, ...(code && !round.fresh.includes(code) ? [code] : [])];
-    const films = ['The films (code: look [catalogue]):', ...pool.map((k) => `${k}: ${all[k].look || all[k].kind || 'decorative film'} [${all[k].catalogue || ''}]`)].join('\n');
+    // the balance (one dark, one mid, one light, at most one wood or stone) needs two solids a design and there are fewer solids than woods and
+    // stones: when the fresh films cannot give it any more, the solids come back beside them; a wood or a stone never does before the round ends (02/12)
+    const classed = round.fresh.some((k) => this.filmClass(k));
+    const balanced = classed && canBalance(round.fresh, { must: code, classOf: this.filmClass });
+    const tail = classed ? !balanced : round.fresh.length < ROUND_TAIL;
+    const own = [...new Set([code, ...named].filter((k) => all[k]))]; // the films he names himself are always allowed
+    const solids = classed ? Object.keys(all).filter((k) => this.filmClass(k)?.solid) : Object.keys(all);
+    const pool = [...new Set([...round.fresh, ...(tail ? solids : []), ...own])];
+    const films = ['The films (code: look [catalogue]):', ...pool.map((k) => `${k}: ${all[k].look || all[k].kind || 'decorative film'} [${all[k].catalogue || ''}]${this.filmClass(k) ? ` (${this.filmClass(k).value}, ${this.filmClass(k).kind})` : ''}`)].join('\n');
     const text = [
       tail ? (round.fresh.length ? `\nThese films have not been shown yet in this round of the catalogue: ${round.fresh.join(', ')}. Use at least one of them, as many as fit the design.` : '')
         : '\nThe list holds only the films not shown yet in this round of the catalogue (the owner: every colour once before any comes back); choose only from it.',
@@ -1021,16 +1057,27 @@ export class SocialDesk {
       }
       return films;
     };
-    let plan = await this.designPlan({ code, note, inspiration, pillar });
-    if (plan.error) return { text: plan.error };
-    let films = await filmsOf(plan);
-    let twins = twinFilms(films);
-    if (twins.length) { // two films the viewer cannot tell apart (Gemini, 22/11): the designer chooses again, once
-      const again = await this.designPlan({ code, note: `${note ? `${note}\n` : ''}Choose films that are clearly different on video: ${twins.map((t) => t.join(' and ')).join('; ')} look the same on camera (the same kind and almost the same colour); keep only one of each pair.`, inspiration, pillar });
-      if (!again.error) { const f2 = await filmsOf(again); const t2 = twinFilms(f2); if (t2.length < twins.length) { plan = again; films = f2; twins = t2; } }
+    // the owner's locked rules, checked by code (02/12): a broken rule goes back to the designer with its fault, twice at most; films the viewer
+    // cannot tell apart (Gemini, 22/11) go back once
+    const named = [...new Set([code, ...this.codesIn(note).map((c) => c.code)].filter(Boolean))];
+    const want = Math.min(two ? 2 : 3, Object.keys(all).length);
+    const fresh = this.colourRound().fresh;
+    let best = null; let faults = []; let more = '';
+    for (let i = 0; i < 3; i++) {
+      const p = await this.designPlan({ code, note: [note, more].filter(Boolean).join('\n'), inspiration, pillar, named });
+      if (p.error) { if (!best && i === 2) return { text: p.error }; if (best) break; faults = [p.error]; continue; }
+      const f = await filmsOf(p);
+      const t = twinFilms(f);
+      const bad = ruleFaults({ films: f, want, fresh, named, classOf: this.filmClass });
+      if (!bad.length && (!best || t.length < best.twins.length)) best = { plan: p, films: f, twins: t };
+      if (best && (!best.twins.length || i)) break;
+      if (bad.length) { faults = bad; this.log(`social: the design broke the rules (try ${i + 1}): ${bad.join('; ')}`); }
+      more = `Your last plan (${f.map((x) => x.code).join(', ')}) must be corrected: ${[...bad, ...(t.length ? [`Choose films that are clearly different on video: ${t.map((x) => x.join(' and ')).join('; ')} look the same on camera, the same kind and almost the same colour; keep only one of each pair`] : [])].join('; ')}.`;
     }
+    if (!best) return { text: `طرح فرستاده نشد، چون بعد از سه بار هنوز قانون‌ها را نداشت:\n${faults.map((x) => `• ${x}`).join('\n')}\nهیچ رنگی در دور رنگ‌ها ثبت نشد. دوباره بنویسید «طرح».` };
+    const { plan, films, twins } = best;
     if (inspiration) this.addTaste(`The owner's inspiration picture: ${plan.room}${note ? ` (${note})` : ''}`);
-    const prompt = geminiTemplate({ room: plan.room, films, person, clean, dressing: plan.dressing || plan.scene, detail: plan.detail }); // filled by code: no writer to drift (23/11); the dressed room from the designer (29/11)
+    const prompt = inspiration ? geminiPhotoTemplate({ room: plan.room, films, person, clean }) : geminiTemplate({ room: plan.room, films, person, clean, dressing: plan.dressing || plan.scene, detail: plan.detail }); // filled by code: no writer to drift (23/11); the dressed room from the designer (29/11)
     this.remember({ ...plan, parts: films }); // only the films in the video join the round
     const round = this.colourRound();
     this.store.d.geminiLast = { codes: films.map((f) => f.code), at: this.now(), labels: !clean }; // the video he sends back ends with these codes; labelled by Gemini or not
@@ -1039,17 +1086,20 @@ export class SocialDesk {
       const orig = fs.readFileSync(path.join(this.catalogDir, all[f.code].file));
       sw.push({ code: f.code, name: f.name, image: await cleanSwatch(orig).catch(() => orig) }); // edge to edge, no printed code (Gemini, 22/11)
     }
+    if (inspiration) sw.push({ code: 'عکس رفرنس شما', name: `(تصویر ${films.length + 1}، آخر از همه)`, image: inspiration.image }); // Gemini designs from the photo itself (02/12)
     const head = [
       `طرح برای جمینای: ${plan.title_fa || plan.room}`,
       plan.why_fa || '',
       plan.inspiration_fa ? `الهام: ${plan.inspiration_fa}` : '',
       ...films.map((f) => `• کد ${f.code}: ${plan.parts.find((x) => x.code === f.code)?.where_fa || f.where}`),
       twins.length ? `هشدار: ${twins.map((t) => `کد ${t[0]} و ${t[1]}`).join('، ')} در ویدیو تقریباً یکی دیده می‌شوند.` : '',
-      round.shown ? `دور ${round.n} رنگ‌ها: ${round.shown} از ${round.total} رنگ نشان داده شده؛ رنگ تکراری تا پایان دور نمی‌آید.` : `دور ${round.n - 1} رنگ‌ها کامل شد؛ از طرح بعد دور ${round.n} شروع می‌شود.`,
+      round.shown ? `دور ${round.n} رنگ‌ها: ${round.shown} از ${round.total} رنگ نشان داده شده؛ چوب و سنگ تکراری تا پایان دور نمی‌آید.` : `دور ${round.n - 1} رنگ‌ها کامل شد؛ از طرح بعد دور ${round.n} شروع می‌شود.`,
       '',
-      clean ? 'روش ساختن ویدیو (یک ساخت، بدون برچسب، نوشته و گوینده):' : 'روش ساختن ویدیو (پرامپت مادر جمینای: برچسب هر کد در درشت‌نمای خودش، دست طراح، لوگو و شماره در پایان):',
+      inspiration ? 'روش ساختن ویدیو از روی عکس شما (جمینای خودش اتاق را طراحی می‌کند):' : clean ? 'روش ساختن ویدیو (یک ساخت، بدون برچسب، نوشته و گوینده):' : 'روش ساختن ویدیو (پرامپت مادر جمینای: برچسب هر کد در درشت‌نمای خودش، دست طراح، لوگو و شماره در پایان):',
       '۱. جمینای معمولی را باز کنید (گفتگوی تازه، نه داخل جم) و ابزار «ساختن ویدیو» را بزنید؛ زیر کادر «۱۵ ثانیه» و «عمودی».',
-      `۲. ${films.length === 1 ? 'نمونه‌رنگ زیر' : `${films.length} نمونه‌رنگ زیر را به همین ترتیب`} پیوست کنید و متن پیام بعد از نمونه‌ها را بچسبانید.`,
+      inspiration ? `۲. ${films.length} نمونه‌رنگ و بعد از آن‌ها عکس رفرنس را به همین ترتیب پیوست کنید و متن پیام بعدی را بچسبانید.`
+        : `۲. ${films.length === 1 ? 'نمونه‌رنگ زیر' : `${films.length} نمونه‌رنگ زیر را به همین ترتیب`} پیوست کنید و متن پیام بعد از نمونه‌ها را بچسبانید.`,
+      inspiration ? 'اگر جمینای فقط خطا داد و ویدیویی نساخت، در همان گفتگو یک بار بنویسید «امتحان کن».' : '',
       '۳. اگر ویدیو درست نبود، اصلاح یا ادامه نزنید (جای برچسب‌ها و رنگ‌ها به هم می‌ریزد)؛ بنویسید چه چیزی غلط بود تا طرح تازه بدهم.',
       clean ? '۴. ویدیو را بارگیری کنید، همین‌جا بفرستید و زیرش بنویسید «پست»؛ آتوسا کدها، نام‌ها، لوگو و واتس‌اپ را رویش می‌گذارد.'
         : '۴. شمارهٔ واتس‌اپ پایان ویدیو را با چشم نگاه کنید، ویدیو را بارگیری کنید، همین‌جا بفرستید و زیرش بنویسید «پست»؛ آتوسا چیزی رویش نمی‌گذارد (برچسب‌ها، لوگو و شماره را خود ویدیو دارد).',
