@@ -238,7 +238,7 @@ export function parseSocialCommand(text) {
 }
 
 /** «پست کاتالوگ ۱۸۰۵ …» / «post catalogue 212 …»: a colour of the catalogues by its code, with the owner's words after it. Null when not one. */
-const plainCode = (text) => String(text || '').trim().replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/اچ[\s‌]*زد/g, 'HZ');
+const plainCode = (text) => withoutName(text).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/اچ[\s‌]*زد/g, 'HZ');
 export function catalogRequest(text) {
   const t = plainCode(text);
   const m =/^(?:پست|post)\s+(?:کاتالوگ|کاتالوگی|catalog(?:ue)?)\s*:?\s*(?:کد|code)?\s*#?\s*([A-Za-z]{0,3}\s*\d{3,4})(?![\d])\s*[:،,\-]?\s*([\s\S]*)$/i.exec(t);
@@ -252,8 +252,9 @@ export function catalogRequest(text) {
 export function designRequest(text) {
   const ba = /^(?:پیش\s*و\s*پس|قبل\s*و\s*بعد|before\s*(?:and|&|\/)\s*after)\s*:?\s*([\s\S]*)$/i.exec(plainCode(text)); // a before/after design now
   if (ba) { const c = /^(?:کد|code)?\s*#?\s*([A-Za-z]{0,3}\s*\d{3,4})(?![\d])\s*[:،,\-]?\s*([\s\S]*)$/i.exec(ba[1].trim()); return { code: c ? c[1].replace(/\s+/g, '').toUpperCase() : '', note: (c ? c[2] : ba[1]).trim(), pillar: 'transform' }; }
-  const m = /^(?:پیشنهاد\s+طرح|طرح|design)(?=\s|:|$)\s*:?\s*([\s\S]*)$/i.exec(plainCode(text));
+  const m = /^(?:(?:یک|یه)\s+)?(?:پیشنهاد\s+طرح|طرح|design)(?=\s|:|$)\s*:?\s*([\s\S]*)$/i.exec(plainCode(text).replace(/(?:^|\s)(?:بده|بساز|بفرست|بزن)\s*[.!]?$/, '')); // «آتوسا یک طرح جدید بده» (03/12)
   if (!m) return null;
+  m[1] = m[1].replace(/^\s*(?:جدید|تازه|نو)(?=\s|$)/, '');
   const c = /^(?:کد|code)?\s*#?\s*([A-Za-z]{0,3}\s*\d{3,4})(?![\d])\s*[:،,\-]?\s*([\s\S]*)$/i.exec(m[1].trim());
   return c ? { code: c[1].replace(/\s+/g, '').toUpperCase(), note: c[2].trim() } : { code: '', note: m[1].trim() };
 }
@@ -695,7 +696,7 @@ export function conceptChoice(text) {
 
 /** «الهام …» / «inspiration …»: a picture the owner liked; Atossa remakes its mood with ARYAK films. Returns { note } or null. */
 export function inspirationRequest(caption) {
-  const m = /^\s*(?:الهام|inspiration|inspire)(?=\s|:|$)\s*:?\s*([\s\S]*)$/i.exec(String(caption || ''));
+  const m = /^\s*(?:الهام|inspiration|inspire)(?=\s|:|$)\s*:?\s*([\s\S]*)$/i.exec(withoutName(caption));
   return m ? { note: m[1].trim() } : null;
 }
 
@@ -705,7 +706,7 @@ export function inspirationRequest(caption) {
  * «اصلاح طرح ۲۲ …». { id, note } or null. A caption edit («ویرایش پست …») and the yes / no commands are not this.
  */
 export function designEditRequest(text, quotedText = '') {
-  const t = String(text || '').trim().replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+  const t = withoutName(text).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
   let m = /^(?:تغییر|اصلاح|عوض\s*کن)\s*(?:پست|طرح|post)\s*#?\s*(?:SP)?\s*(\d+)(?!\d)\s*[:\-،,]?\s*([\s\S]+)$/i.exec(t);
   if (m) return { id: `SP${m[1]}`, note: m[2].trim() };
   if (!t || parseSocialCommand(t) || /https?:\/\//.test(t)) return null;
@@ -736,7 +737,7 @@ export function reelOnlyNote(text) {
 
 /** «رتوش پست ۲۵ …»: a small fix of a drafted design's picture, the design kept. { id, note } or null. */
 export function retouchRequest(text) {
-  const t = String(text || '').trim().replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+  const t = withoutName(text).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
   const m = /^(?:رتوش|retouch)\s*(?:پست|post)?\s*#?\s*(?:SP)?\s*(\d+)(?!\d)\s*[:\-،,]?\s*([\s\S]+)$/i.exec(t);
   return m ? { id: `SP${m[1]}`, note: m[2].trim() } : null;
 }
@@ -782,7 +783,7 @@ export function linkRequest(text) {
 }
 
 export function postRequest(caption) {
-  const m = /^\s*(?:post|instagram|insta|پست|اینستا|اینستاگرام)(?=\s|:|$)\s*:?\s*([\s\S]*)$/i.exec(String(caption || ''));
+  const m = /^\s*(?:post|instagram|insta|پست|اینستا|اینستاگرام)(?=\s|:|$)\s*:?\s*([\s\S]*)$/i.exec(withoutName(caption));
   return m ? { note: m[1].trim() } : null;
 }
 
