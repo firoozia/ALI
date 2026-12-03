@@ -5,7 +5,7 @@
 //   3. the first look at the accounts only marks what is there as seen (old comments are never brought up again).
 // The comments and messages are read by polling (no public web address is needed); a failing source is reported, never fatal.
 
-import { canBalance, filmClass, ruleFaults } from './designrules.js';
+import { canBalance, filmClass, ruleFaults, balanceLine, mendChoice } from './designrules.js';
 import { ROOMS, countTurn, nextTurn, roomKey, styleLine, turnBrief } from './roomround.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -978,8 +978,20 @@ export class SocialDesk {
     return done;
   }
 
+  /** Of these films the one whose undertone (warm or cool) is nearest to the films kept; the first when nothing can be measured. */
+  async nearestFilm(codes, keep) {
+    const all = this.catalog();
+    const warmth = async (k) => { try { const h = (await swatchTone(fs.readFileSync(path.join(this.catalogDir, all[k].file)))).hex; return parseInt(h.slice(1, 3), 16) - parseInt(h.slice(5, 7), 16); } catch { return null; } };
+    const kept = (await Promise.all(keep.map(warmth))).filter((x) => x !== null);
+    if (!kept.length) return codes[0];
+    const aim = kept.reduce((x, y) => x + y, 0) / kept.length;
+    let best = codes[0]; let gap = Infinity;
+    for (const k of codes) { const w = await warmth(k); if (w !== null && Math.abs(w - aim) < gap) { best = k; gap = Math.abs(w - aim); } }
+    return best;
+  }
+
   /** The designer's plan: { title_fa, why_fa, room, parts: [{ code, where, where_fa }], scene } or { error }. */
-  async designPlan({ code = '', note = '', inspiration = null, pillar = '', named = [], turn = null } = {}) {
+  async designPlan({ code = '', note = '', inspiration = null, pillar = '', named = [], turn = null, want = 0, only = null } = {}) { // want: the balance is told (a video); only: her choice being put right, nothing else is on the list
     const all = this.catalog();
     const d = this.store.d;
     // the round of colours (the owner, 23/11: «no colour comes back until every colour has been shown once»): the designer sees only the
@@ -992,10 +1004,14 @@ export class SocialDesk {
     const tail = classed ? !balanced : round.fresh.length < ROUND_TAIL;
     const own = [...new Set([code, ...named].filter((k) => all[k]))]; // the films he names himself are always allowed
     const solids = classed ? Object.keys(all).filter((k) => this.filmClass(k)?.solid) : Object.keys(all);
-    const pool = [...new Set([...round.fresh, ...(tail ? solids : []), ...own])];
-    const films = ['The films (code: look [catalogue]):', ...pool.map((k) => `${k}: ${all[k].look || all[k].kind || 'decorative film'} [${all[k].catalogue || ''}]${this.filmClass(k) ? ` (${this.filmClass(k).value}, ${this.filmClass(k).kind})` : ''}`)].join('\n');
+    const whole = [...new Set([...round.fresh, ...(tail ? solids : []), ...own])];
+    const pool = only?.length ? only.filter((k) => all[k]) : whole;
+    // in groups by light value and kind, so that one of each is easily chosen (03/12); a code not classed yet comes last
+    const rank = (k) => { const c = this.filmClass(k); return c ? ['dark', 'mid', 'light'].indexOf(c.value) * 2 + (c.solid ? 0 : 1) : 9; };
+    const films = ['The films (code: look [catalogue]):', ...[...pool].sort((x, y) => rank(x) - rank(y)).map((k) => `${k}: ${all[k].look || all[k].kind || 'decorative film'} [${all[k].catalogue || ''}]${this.filmClass(k) ? ` (${this.filmClass(k).value}, ${this.filmClass(k).kind})` : ''}`)].join('\n');
     const text = [
-      tail ? (round.fresh.length ? `\nThese films have not been shown yet in this round of the catalogue: ${round.fresh.join(', ')}. Use at least one of them, as many as fit the design.` : '')
+      want && classed && own.length < 2 ? `\nThe balance of the films, checked by code (a plan without it is refused): ${balanceLine(want)}` : '',
+      only?.length ? '' : tail ? (round.fresh.length ? `\nThese films have not been shown yet in this round of the catalogue: ${round.fresh.join(', ')}. Use at least one of them, as many as fit the design.` : '')
         : '\nThe list holds only the films not shown yet in this round of the catalogue (the owner: every colour once before any comes back); choose only from it.',
       !inspiration && this.recentCompositions() ? `\nYour recent compositions (never repeat them):\n${this.recentCompositions()}` : '', // a design from his picture follows it, never «novelty» (the owner, 19/11)
       (d.taste || []).length ? `\nThe owner's notes on your earlier proposals (follow them):\n${d.taste.slice(-15).map((x) => `- ${x.text}`).join('\n')}` : '',
@@ -1080,20 +1096,29 @@ export class SocialDesk {
     const want = Math.min(two ? 2 : 3, Object.keys(all).length);
     const fresh = this.colourRound().fresh;
     const turn = nextTurn(this.store.d, { note: said3, photo: !!inspiration, pillar }); // the room and the style take turns, as the colours do (03/12)
-    let best = null; let faults = []; let more = '';
+    let best = null; let faults = []; let more = ''; let only = null;
     for (let i = 0; i < 3; i++) {
-      const p = await this.designPlan({ code, note: [note, more].filter(Boolean).join('\n'), inspiration, pillar, named, turn });
+      const p = await this.designPlan({ code, note: [note, more].filter(Boolean).join('\n'), inspiration, pillar, named, turn, want, only });
       if (p.error) { if (!best && i === 2) return { text: p.error }; if (best) break; faults = [p.error]; continue; }
       const f = await filmsOf(p);
       const t = twinFilms(f);
       const bad = ruleFaults({ films: f, want, fresh, named, classOf: this.filmClass });
+      // a wrong balance: the films that fit stay and the list is only what fits beside them; the last time it is exactly the films to use (03/12)
+      const mend = bad.length && named.length < 2 && f.length && f.every((x) => this.filmClass(x.code)) ? mendChoice({ codes: f.map((x) => x.code), pool: Object.keys(all).filter((k) => fresh.includes(k) || named.includes(k) || this.filmClass(k)?.solid), fresh, named, want, classOf: this.filmClass }) : null;
       if (turn.sure && roomKey(p.room) !== turn.room) bad.push(`the room must be: ${ROOMS[turn.room].en} (now: ${p.room || 'none'})`);
       if (!bad.length && (!best || t.length < best.twins.length)) best = { plan: p, films: f, twins: t };
       if (best && (!best.twins.length || i)) break;
       if (bad.length) { faults = bad; this.log(`social: the design broke the rules (try ${i + 1}): ${bad.join('; ')}`); }
       more = `Your last plan (${f.map((x) => x.code).join(', ')}) must be corrected: ${[...bad, ...(t.length ? [`Choose films that are clearly different on video: ${t.map((x) => x.join(' and ')).join('; ')} look the same on camera, the same kind and almost the same colour; keep only one of each pair`] : [])].join('; ')}.`;
+      if (mend) {
+        const pick = [];
+        if (i) for (const x of mend.need) pick.push(await this.nearestFilm(x.codes, mend.keep));
+        only = [...mend.keep, ...(i ? pick : mend.need.flatMap((x) => x.codes))];
+        more += only.length === want ? ` Use exactly these films, each on its own surface: ${only.join(', ')}. Write the whole plan (title, reasons, scene, dressing) for them.`
+          : ` Keep ${mend.keep.join(' and ') || 'none of them'}, and choose ${mend.need.map((x) => `one of these ${x.value} films: ${x.codes.join(', ')}`).join('; ')}. Write the whole plan again for the films chosen.`;
+      }
     }
-    if (!best) return { text: `طرح فرستاده نشد، چون بعد از سه بار هنوز قانون‌ها را نداشت:\n${faults.map((x) => `• ${x}`).join('\n')}\nهیچ رنگی در دور رنگ‌ها ثبت نشد. دوباره بنویسید «طرح».` };
+    if (!best) return { text: `طرح فرستاده نشد، چون بعد از سه بار هنوز قانون‌ها را نداشت:\n${faults.map((x) => `• ${x}`).join('\n')}\nهیچ رنگی در دور رنگ‌ها ثبت نشد. دوباره بنویسید «آتوسا طرح».` };
     const { plan, films, twins } = best;
     if (inspiration) this.addTaste(`The owner's inspiration picture: ${plan.room}${note ? ` (${note})` : ''}`);
     const prompt = inspiration ? geminiPhotoTemplate({ room: plan.room, films, person, clean }) : geminiTemplate({ room: plan.room, films, person, clean, dressing: plan.dressing || plan.scene, detail: plan.detail, style: turn.style }); // filled by code: no writer to drift (23/11); the dressed room from the designer (29/11)

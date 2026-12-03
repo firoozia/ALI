@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { canBalance, filmClass, ruleFaults } from '../src/designrules.js';
+import { balanceLine, canBalance, filmClass, mendChoice, ruleFaults } from '../src/designrules.js';
 import { SocialDesk, SocialStore } from '../src/social.js';
 
 const sharp = (await import('sharp')).default;
@@ -42,11 +42,11 @@ test('the balance and the round: a wood never comes back before the round ends, 
   assert.equal(new Set(grains).size, grains.length);
 });
 
-async function desk(answers) {
+async function desk(answers, extra = []) {
   const cat = fs.mkdtempSync(path.join(os.tmpdir(), 'rules-'));
-  const codes = ['HZ804', '212', 'HZ818', 'HZ803', '216', '205'];
+  const codes = ['HZ804', '212', 'HZ818', 'HZ803', '216', '205', ...extra];
   fs.writeFileSync(path.join(cat, 'catalog.json'), JSON.stringify(Object.fromEntries(codes.map((c) => [c, { file: `${c}.jpg`, catalogue: 'T', look: `look ${c}`, name: `Film ${c}` }]))));
-  for (const [i, c] of codes.entries()) fs.writeFileSync(path.join(cat, `${c}.jpg`), await sharp({ create: { width: 60, height: 60, channels: 3, background: { r: 20 + i * 40, g: 20 + i * 40, b: 20 + i * 40 } } }).jpeg().toBuffer());
+  for (const [i, c] of codes.entries()) fs.writeFileSync(path.join(cat, `${c}.jpg`), await sharp({ create: { width: 60, height: 60, channels: 3, background: { r: 20 + i * 30, g: 20 + i * 30, b: 20 + i * 30 } } }).jpeg().toBuffer());
   const asks = [];
   const d = new SocialDesk({ client: { hasFb: false, hasIg: false }, store: new SocialStore(''), catalogDir: cat, cfg: { designMode: 'gemini' }, imager: { enabled: false },
     write: async (r) => { if (r.kind !== 'design-plan') return '[]'; asks.push(r); return JSON.stringify({ title_fa: 'طرح', room: 'Villa majlis', scene: 'A majlis.', parts: answers[Math.min(asks.length, answers.length) - 1] }); } });
@@ -69,5 +69,55 @@ test('three broken plans: nothing is sent and no colour joins the round', async 
   assert.equal(asks.length, 3);
   assert.equal(r.prompt, undefined);
   assert.match(r.text, /^طرح فرستاده نشد/);
+  assert.match(r.text, /دوباره بنویسید «آتوسا طرح»/, 'the words that work (her chat answers only to her name)');
   assert.equal(d.colourRound().shown, 0);
+});
+
+test('the balance is told before she chooses, and the list is in groups (03/12: she heard it only after a mistake)', async () => {
+  const { d, asks } = await desk([good]);
+  await d.geminiPackage({});
+  assert.equal(asks.length, 1);
+  assert.match(asks[0].text, /one marked dark, one marked mid and one marked light\. At most ONE of the three is wood or stone/);
+  const value = (line) => ['dark', 'mid', 'light'].indexOf(/\((dark|mid|light), /.exec(line)?.[1]);
+  const order = asks[0].prefix.split('\n').filter((x) => /\((dark|mid|light), /.test(x)).map(value);
+  assert.deepEqual(order, [...order].sort(), 'dark first, then mid, then light');
+  assert.match(balanceLine(2), /Exactly two films of different light value/);
+});
+
+test('a wrong choice is put right by code: what fits stays, the missing light value comes from the solids, the third time the films are fixed', async () => {
+  const pool = ['HZ804', 'HZ803', 'HZ818', '212', '216', '205', '222'];
+  const m = mendChoice({ codes: ['HZ804', 'HZ803', 'HZ818'], pool, fresh: pool });
+  assert.deepEqual(m.keep, ['HZ804', 'HZ818'], 'the mid wood and the light solid stay, the second wood goes');
+  assert.deepEqual(m.need.map((x) => x.value), ['dark']);
+  assert.ok(m.need[0].codes.includes('212') && m.need[0].codes.every((k) => filmClass(k).solid && filmClass(k).value === 'dark'));
+  assert.deepEqual(mendChoice({ codes: ['HZ804', 'HZ803'], pool, fresh: pool, named: ['HZ803'] }).keep[0], 'HZ803', 'the owner\'s own film is kept first');
+  assert.equal(mendChoice({ codes: ['HZ804'], pool: ['HZ804', 'HZ803'], fresh: [] }), null, 'nothing fits: no list is forced');
+  assert.deepEqual(mendChoice({ codes: ['HZ804', '212', 'HZ818'], pool, fresh: pool }).need, []);
+  assert.deepEqual(mendChoice({ codes: ['216', 'HZ818'], pool, fresh: ['HZ803'] }).need, [{ value: 'dark', codes: ['HZ803'] }], 'an unseen wood comes before a solid already shown');
+  // live: the same mistakes as 03/12 (two woods, then only two usable); the third answer is the fixed trio
+  const { d, asks } = await desk([[on('HZ804', 'doors'), on('HZ803', 'b'), on('HZ818', 'c')], [on('HZ804', 'doors'), on('HZ803', 'b'), on('HZ818', 'c')], good], ['213']);
+  const r = await d.geminiPackage({});
+  assert.equal(asks.length, 3);
+  assert.doesNotMatch(asks[1].prefix, /^HZ803:/m, 'the wrong wood is off the list');
+  assert.match(asks[1].text, /Keep HZ804 and HZ818, and choose one of these dark films: /);
+  assert.equal(asks[2].prefix.split('\n').length, 4, 'only the three films are left');
+  const fixed = /Use exactly these films, each on its own surface: ([^.]+)\./.exec(asks[2].text)[1].split(', ');
+  assert.deepEqual(ruleFaults({ films: fixed.map((c, i) => on(c, `s${i}`)) }), []);
+  if (fixed.includes('212')) assert.deepEqual(r.swatches.map((x) => x.code), ['HZ804', '212', 'HZ818']);
+});
+
+test('a designer who always chooses badly still gives a right trio, at every point of the round', () => {
+  const all = Object.keys(JSON.parse(fs.readFileSync(new URL('../src/filmclass.json', import.meta.url))));
+  const woods = all.filter((k) => !filmClass(k).solid);
+  for (let used = 0; used < all.length - 6; used += 7) {
+    const fresh = all.filter((k, i) => (i * 37) % all.length >= used);
+    const pool = all.filter((k) => fresh.includes(k) || filmClass(k).solid);
+    for (let n = 0; n < 12; n++) {
+      const codes = [0, 1, 2].map((j) => woods[(used * 5 + n * 11 + j * 17) % woods.length]);
+      const m = mendChoice({ codes, pool, fresh });
+      assert.ok(m, 'never stuck');
+      const trio = [...m.keep, ...m.need.map((x) => x.codes[0])];
+      assert.deepEqual(ruleFaults({ films: trio.map((c, i) => on(c, `s${i}`)) }), [], trio.join());
+    }
+  }
 });

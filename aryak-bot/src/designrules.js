@@ -23,6 +23,34 @@ export function canBalance(codes, { must = '', classOf = filmClass } = {}) {
   return onlyGrain <= 1;
 }
 
+/** The balance, told to the designer before she chooses (03/12: she only heard it after a mistake, and three mistakes ended the design). */
+export const balanceLine = (want = 3) => (want === 2
+  ? 'Exactly two films of different light value (each film is marked dark, mid or light); at most one of them wood or stone, the other a solid colour.'
+  : 'Exactly three films: one marked dark, one marked mid and one marked light. At most ONE of the three is wood or stone; the other two are marked solid colour.');
+
+/** Her broken choice, put right by code (03/12): the films that fit are kept in her order (the owner's own first), and for each light value
+ * still missing the solids she may choose from. { keep: [codes], need: [{ value, codes }] }, or null when the list cannot give it. */
+export function mendChoice({ codes, pool, fresh = [], named = [], want = 3, classOf = filmClass }) {
+  const keep = []; const values = new Set(); let grain = false;
+  for (const k of [...codes.filter((c) => named.includes(c)), ...codes.filter((c) => !named.includes(c))]) {
+    const c = classOf(k);
+    if (!c || keep.length === want || values.has(c.value) || (!c.solid && grain)) continue;
+    keep.push(k); values.add(c.value); grain = grain || !c.solid;
+  }
+  const need = [];
+  for (const value of VALUES.filter((v) => !values.has(v)).slice(0, want - keep.length)) {
+    const here = pool.filter((k) => !keep.includes(k) && classOf(k)?.value === value);
+    const solids = here.filter((k) => classOf(k).solid);
+    const unseen = solids.filter((k) => fresh.includes(k));
+    const woods = grain ? [] : here.filter((k) => !classOf(k).solid && fresh.includes(k)); // only woods left unseen: one of them, before a solid comes back
+    const codes = unseen.length ? unseen : woods.length ? woods : solids;
+    if (!codes.length) return null;
+    grain = grain || codes === woods;
+    need.push({ value, codes });
+  }
+  return { keep, need };
+}
+
 const FLAT = /\b(work\s?-?tops?|counter\s?-?tops?|(?:island|table|desk|bench|shelf|vanity)\s?-?tops?|floors?|flooring|ceilings?|back\s?-?splash(?:es)?)\b/i;
 /** The broken rules of a design, each as an instruction for the designer. named: the owner chose these films himself, so the balance is his. */
 export function ruleFaults({ films, want = 3, fresh = null, named = [], classOf = filmClass }) {
