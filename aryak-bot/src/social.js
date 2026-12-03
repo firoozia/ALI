@@ -6,6 +6,7 @@
 // The comments and messages are read by polling (no public web address is needed); a failing source is reported, never fatal.
 
 import { canBalance, filmClass, ruleFaults } from './designrules.js';
+import { ROOMS, countTurn, nextTurn, roomKey, styleLine, turnBrief } from './roomround.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -416,7 +417,7 @@ export function roomDressing(text, max = 170, keepLight = false) {
   return out.join(' ');
 }
 const DRESSED = 'Fully furnished and styled: a large textured rug, layered soft furnishings, sculptural lamps, framed art on the walls, a tall plant in a stone planter, ceramics and books on open shelves, slim metal profiles and shadow gaps on the joinery, a ceiling with a recessed cove, a window with floor-length sheer curtains.';
-export function geminiTemplate({ room = '', films = [], person = false, clean = false, dressing = '', detail = '' } = {}) {
+export function geminiTemplate({ room = '', films = [], person = false, clean = false, dressing = '', detail = '', style = '' } = {}) {
   const f = films.slice(0, 3).map((x) => ({ ...x, surface: surfaceOf(x.where), label: shortName(x.name) || x.code }));
   const n = f.length;
   const lum = (x) => { const m = /^#?([0-9A-F]{2})([0-9A-F]{2})([0-9A-F]{2})$/i.exec(x.tone?.hex || ''); return m ? 0.2126 * parseInt(m[1], 16) + 0.7152 * parseInt(m[2], 16) + 0.0722 * parseInt(m[3], 16) : 999; };
@@ -434,6 +435,7 @@ export function geminiTemplate({ room = '', films = [], person = false, clean = 
     ...f.map((x, i) => `- Image ${i + 1} (${plainWords(x.words, 16)}) ONLY on ${x.surface}.`),
     '',
     'ROOM DESIGN (a fully dressed, lived-in luxury room, never empty or bare; every surface that is not a film is real stone, plaster, metal, glass, wood or fabric):',
+    ...(styleLine(style) ? [styleLine(style)] : []),
     dressed,
     `Signature detail: ${signature}.`,
     'All doors and drawers remain closed. Keep the identical room layout, furniture, styling and lighting across all shots.',
@@ -963,7 +965,7 @@ export class SocialDesk {
   }
 
   /** The designer's plan: { title_fa, why_fa, room, parts: [{ code, where, where_fa }], scene } or { error }. */
-  async designPlan({ code = '', note = '', inspiration = null, pillar = '', named = [] } = {}) {
+  async designPlan({ code = '', note = '', inspiration = null, pillar = '', named = [], turn = null } = {}) {
     const all = this.catalog();
     const d = this.store.d;
     // the round of colours (the owner, 23/11: «no colour comes back until every colour has been shown once»): the designer sees only the
@@ -986,6 +988,7 @@ export class SocialDesk {
       this.todayTrends() ? `\nToday's notes from the world's design press (your own research this morning):\n${this.todayTrends()}` : '',
       PILLARS[pillar]?.brief ? `\nThis post's job: ${PILLARS[pillar].brief}` : '',
       code ? `\nThe owner asks for a design built around film ${code}: it is the main film.` : '',
+      turn ? turnBrief(turn) : '', // the round of rooms and styles (03/12)
       note ? `\nThe owner's words: ${note}` : '',
       inspiration ? '\nThe owner sent the attached picture as the design to make (the owner, 19/11: the reference was ignored, its kitchen became a laundry room seen from the garage). Draw THE SAME ROOM: the same room type, the same layout and main pieces (island, tall bank, shelves, ceiling), the same camera place and angle (inside the room), the same light and mood. Only the fronts and surfaces become ARYAK films from the list, chosen to match the picture\'s colours and materials. Never move it to another room, never change the camera, never copy a brand, a logo or text from it. Say in inspiration_fa that the design follows the owner\'s picture.' : '',
       this.todayLooks() ? `\nWhat today's pictures from the design press show (your own eye this morning):\n${this.todayLooks()}` : '',
@@ -1062,13 +1065,15 @@ export class SocialDesk {
     const named = [...new Set([code, ...this.codesIn(note).map((c) => c.code)].filter(Boolean))];
     const want = Math.min(two ? 2 : 3, Object.keys(all).length);
     const fresh = this.colourRound().fresh;
+    const turn = nextTurn(this.store.d, { note: said3, photo: !!inspiration, pillar }); // the room and the style take turns, as the colours do (03/12)
     let best = null; let faults = []; let more = '';
     for (let i = 0; i < 3; i++) {
-      const p = await this.designPlan({ code, note: [note, more].filter(Boolean).join('\n'), inspiration, pillar, named });
+      const p = await this.designPlan({ code, note: [note, more].filter(Boolean).join('\n'), inspiration, pillar, named, turn });
       if (p.error) { if (!best && i === 2) return { text: p.error }; if (best) break; faults = [p.error]; continue; }
       const f = await filmsOf(p);
       const t = twinFilms(f);
       const bad = ruleFaults({ films: f, want, fresh, named, classOf: this.filmClass });
+      if (turn.sure && roomKey(p.room) !== turn.room) bad.push(`the room must be: ${ROOMS[turn.room].en} (now: ${p.room || 'none'})`);
       if (!bad.length && (!best || t.length < best.twins.length)) best = { plan: p, films: f, twins: t };
       if (best && (!best.twins.length || i)) break;
       if (bad.length) { faults = bad; this.log(`social: the design broke the rules (try ${i + 1}): ${bad.join('; ')}`); }
@@ -1077,8 +1082,9 @@ export class SocialDesk {
     if (!best) return { text: `طرح فرستاده نشد، چون بعد از سه بار هنوز قانون‌ها را نداشت:\n${faults.map((x) => `• ${x}`).join('\n')}\nهیچ رنگی در دور رنگ‌ها ثبت نشد. دوباره بنویسید «طرح».` };
     const { plan, films, twins } = best;
     if (inspiration) this.addTaste(`The owner's inspiration picture: ${plan.room}${note ? ` (${note})` : ''}`);
-    const prompt = inspiration ? geminiPhotoTemplate({ room: plan.room, films, person, clean }) : geminiTemplate({ room: plan.room, films, person, clean, dressing: plan.dressing || plan.scene, detail: plan.detail }); // filled by code: no writer to drift (23/11); the dressed room from the designer (29/11)
-    this.remember({ ...plan, parts: films }); // only the films in the video join the round
+    const prompt = inspiration ? geminiPhotoTemplate({ room: plan.room, films, person, clean }) : geminiTemplate({ room: plan.room, films, person, clean, dressing: plan.dressing || plan.scene, detail: plan.detail, style: turn.style }); // filled by code: no writer to drift (23/11); the dressed room from the designer (29/11)
+    const turnLine = countTurn(this.store.d, { room: plan.room, style: turn.style });
+    this.remember({ ...plan, parts: films }); // only the films in the video join the round (it saves the round of rooms too)
     const round = this.colourRound();
     this.store.d.geminiLast = { codes: films.map((f) => f.code), at: this.now(), labels: !clean }; // the video he sends back ends with these codes; labelled by Gemini or not
     const sw = [];
@@ -1094,6 +1100,7 @@ export class SocialDesk {
       ...films.map((f) => `• کد ${f.code}: ${plan.parts.find((x) => x.code === f.code)?.where_fa || f.where}`),
       twins.length ? `هشدار: ${twins.map((t) => `کد ${t[0]} و ${t[1]}`).join('، ')} در ویدیو تقریباً یکی دیده می‌شوند.` : '',
       round.shown ? `دور ${round.n} رنگ‌ها: ${round.shown} از ${round.total} رنگ نشان داده شده؛ چوب و سنگ تکراری تا پایان دور نمی‌آید.` : `دور ${round.n - 1} رنگ‌ها کامل شد؛ از طرح بعد دور ${round.n} شروع می‌شود.`,
+      turnLine,
       '',
       inspiration ? 'روش ساختن ویدیو از روی عکس شما (جمینای خودش اتاق را طراحی می‌کند):' : clean ? 'روش ساختن ویدیو (یک ساخت، بدون برچسب، نوشته و گوینده):' : 'روش ساختن ویدیو (پرامپت مادر جمینای: برچسب هر کد در درشت‌نمای خودش، دست طراح، لوگو و شماره در پایان):',
       '۱. جمینای معمولی را باز کنید (گفتگوی تازه، نه داخل جم) و ابزار «ساختن ویدیو» را بزنید؛ زیر کادر «۱۵ ثانیه» و «عمودی».',

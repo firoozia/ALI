@@ -1384,7 +1384,7 @@ test('the round of colours (the owner, 23/11): no colour comes back until every 
     const listed = [...r.prefix.matchAll(/^(HZ\d+):/gm)].map((m) => m[1]);
     const owed = /not been shown yet in this round of the catalogue: ([^.]+)\./.exec(r.text)?.[1].split(', ') || [];
     const pick = [...owed, ...listed.filter((c) => !owed.includes(c))].slice(0, 3);
-    return JSON.stringify({ title_fa: 'طرح', room: 'kitchen', parts: [...pick, 'HZ801'].map((code, k) => ({ code, where: `doors ${k}` })), scene: 'A kitchen.' });
+    return JSON.stringify({ title_fa: 'طرح', room: /design is decided: ([^.]+)\./.exec(r.text)?.[1] || 'kitchen', parts: [...pick, 'HZ801'].map((code, k) => ({ code, where: `doors ${k}` })), scene: 'A kitchen.' });
   };
   const desk = new SocialDesk({ client: client(fakeGraph({}).fetchImpl), store: new SocialStore(''), catalogDir: cat, mediaDir: tmp('media-'), cfg: { designMode: 'gemini' }, imager: { enabled: false }, write });
   desk.filmClass = () => null; // the plain round, without the balance rule

@@ -31,7 +31,7 @@ test('«طرح» from a photo gives the samples, then the photo itself, and the 
   fs.writeFileSync(path.join(cat, 'catalog.json'), JSON.stringify(Object.fromEntries(codes.map((c) => [c, { file: `${c}.jpg`, catalogue: 'T', look: c, name: `Film ${c}` }]))));
   for (const [i, c] of codes.entries()) fs.writeFileSync(path.join(cat, `${c}.jpg`), await sharp({ create: { width: 60, height: 60, channels: 3, background: { r: 30 + i * 90, g: 40 + i * 90, b: 50 + i * 80 } } }).jpeg().toBuffer());
   const d = new SocialDesk({ client: { hasFb: false, hasIg: false }, store: new SocialStore(''), catalogDir: cat, cfg: { designMode: 'gemini' }, imager: { enabled: false },
-    write: async (r) => (r.kind === 'design-plan' ? JSON.stringify({ title_fa: 'طرح', room: 'bedroom', scene: 'A bedroom.', parts: films.map((f) => ({ code: f.code, where: f.where })) }) : '[]') });
+    write: async (r) => (r.kind === 'design-plan' ? JSON.stringify({ title_fa: 'طرح', room: r.image ? 'bedroom' : 'Villa majlis', scene: 'A bedroom.', parts: films.map((f) => ({ code: f.code, where: f.where })) }) : '[]') });
   d.ensureNames = async () => 0; d.researchTrends = async () => 0;
   const photo = Buffer.from('PHOTO');
   const r = await d.draftDesign({ inspiration: { image: photo, mime: 'image/jpeg' } });

@@ -49,7 +49,7 @@ async function desk(answers) {
   for (const [i, c] of codes.entries()) fs.writeFileSync(path.join(cat, `${c}.jpg`), await sharp({ create: { width: 60, height: 60, channels: 3, background: { r: 20 + i * 40, g: 20 + i * 40, b: 20 + i * 40 } } }).jpeg().toBuffer());
   const asks = [];
   const d = new SocialDesk({ client: { hasFb: false, hasIg: false }, store: new SocialStore(''), catalogDir: cat, cfg: { designMode: 'gemini' }, imager: { enabled: false },
-    write: async (r) => { if (r.kind !== 'design-plan') return '[]'; asks.push(r); return JSON.stringify({ title_fa: 'طرح', room: 'kitchen', scene: 'A kitchen.', parts: answers[Math.min(asks.length, answers.length) - 1] }); } });
+    write: async (r) => { if (r.kind !== 'design-plan') return '[]'; asks.push(r); return JSON.stringify({ title_fa: 'طرح', room: 'Villa majlis', scene: 'A majlis.', parts: answers[Math.min(asks.length, answers.length) - 1] }); } });
   d.ensureNames = async () => 0; d.researchTrends = async () => 0;
   return { d, asks };
 }
