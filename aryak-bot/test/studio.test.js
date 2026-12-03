@@ -1332,7 +1332,7 @@ test('Atossa matches the Gem (the owner, 23/11): Gemini\'s mother prompt filled 
   assert.match(p, /ROOM DESIGN [^\n]*\nFully furnished and styled: a large textured rug/, 'never a bare room, even without the designer\'s words');
   assert.match(p, /"ARYAK" appears once in the center, set in an elegant high-contrast serif typeface, with a refined letter-by-letter motion reveal and a subtle soft white shimmer/, 'the logo shimmers in (the owner, 23/11: it used to appear with a sparkle)');
   assert.match(p, /a delicate soft chime shimmer at 0:11 as "ARYAK" reveals\./);
-  assert.match(p, /completely static "\+971 55 769 9100" above the bottom fifth of the frame over the island side panels/, 'the number over the darkest film');
+  assert.match(p, /completely static "\+971 55 769 9100" below it in bold white, in front of the island side panels, never over a light floor, rug or sofa/, 'the number over the darkest film (03/12: it stood on a light rug)');
   assert.match(p, /- 0:05\.5: "Dark walnut\."\n- 0:07\.5: "Ivory cream\."\n- 0:09\.5: "Olive khaki\."\n- 0:11\.5: "Ah-ree-ak\. Premium surface films\."/, 'the voice never says a code');
   assert.doesNotMatch(p, /\bwarm\b|\bgolden\b|\bamber\b/i);
   const two = geminiTemplate({ room: 'wardrobe', films: films.slice(0, 2), clean: true });

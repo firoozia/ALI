@@ -379,7 +379,19 @@ export function labelName(name) {
 }
 const plainWords = (t, max = 20) => String(t || '').replace(TINT_WORDS, '').replace(/["\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim().split(' ').slice(0, max).join(' ').replace(/[.,;:]+$/, '');
 const roomOf = (r) => { const t = (plainWords(r) || 'a modern kitchen').replace(/\ba (?=[aeiou])/gi, 'an ').replace(/\ban (?=[^aeiou\s])/gi, 'a '); return /^(the|a|an)\b/i.test(t) ? t : `${/^[aeiou]/i.test(t) ? 'an' : 'a'} ${t}`; };
-const surfaceOf = (w) => { const t = plainWords(w, 12) || 'the cabinet doors'; return /^(the|a|an)\b/i.test(t) ? t : `the ${t}`; };
+/** Never cut in the middle of a phrase (03/12: «...and the door into the» went to Gemini): too long, it ends at its last whole part, and no
+ * joining word is left hanging at the end. */
+const DANGLING = /(?:[\s,;:]+(?:the|an?|and|or|with|of|in|into|on|onto|to|from|by|for|under|over|above|below|behind|beside|between|around|along|at|its|their))+$/i;
+export function wholeWords(t, max) {
+  const all = plainWords(t, 1000);
+  if (all.split(' ').length <= max) return all.replace(DANGLING, '');
+  const head = all.split(' ').slice(0, max).join(' ');
+  const cut = [...head.matchAll(/,|;|\s(?:and|with)\s/g)].map((m) => m.index).filter((i) => head.slice(0, i).split(' ').length >= 3).pop();
+  return (cut ? head.slice(0, cut) : head).replace(DANGLING, '').replace(/[\s.,;:]+$/, '');
+}
+const surfaceOf = (w) => { const t = wholeWords(w, 20) || 'the cabinet doors'; return /^(the|a|an)\b/i.test(t) ? t : `the ${t}`; };
+/** The first part of a surface, enough to say where the number stands («the central feature wall» of «... with arched niches and the door»). */
+const placeOf = (surface) => { const h = surface.split(/,|\s(?:and|with)\s/)[0].trim(); return h.split(' ').length >= 3 ? h : surface; };
 /** «طرح … با آدم»: the woman in the last shot, after the close-ups (the deep session: at the edge, never looking at the camera, one slow touch). */
 export const GEMINI_PERSON = 'PERSON: one elegant woman in modest neutral clothing (a cream abaya or long sleeves and wide trousers), seen in three-quarter profile at the edge of the frame, never looking at the camera. In the pull back she glides her fingertips slowly along {SURFACE}. The woman on screen does not speak.';
 /** A label's name: the catalogue name in one or two words (Gemini's mother prompt, 23/11: «never a new name»): SOLID, MATTE and the like
@@ -447,7 +459,7 @@ export function geminiTemplate({ room = '', films = [], person = false, clean = 
     '- 0:03–0:05: Medium vertical shot of the signature detail with the styled objects around it, slow vertical tilt. Clean frame, no text.',
     ...f.map((x, i) => `- ${slots[i]}: Close vertical view of ${x.surface} with the edges, hardware and the light grazing them, slow horizontal glide ${hands[i]}.${clean ? '' : ` Label ${i + 1}: "${x.code}" on line 1, "${x.label}" on line 2.`}`),
     clean ? '- 0:11–0:15: Smooth slow-motion pull-back to the exact opening view of the room. Clean frame, no text.'
-      : `- 0:11–0:15: Smooth slow-motion pull-back to the exact opening view of the room. All film labels are gone. Clean luxury outro inside vertical safe zones for the full final 4 seconds: "ARYAK" appears once in the center, set in an elegant high-contrast serif typeface, with a refined letter-by-letter motion reveal and a subtle soft white shimmer with a distinct soft dark drop shadow; completely static "PREMIUM SURFACE FILMS" directly beneath in tracked-out white sans-serif with soft dark drop shadow; completely static "+971 55 769 9100" above the bottom fifth of the frame over ${darkest?.surface || 'the lower cabinet fronts'} with a crisp dark drop shadow for 100% legibility.`,
+      : `- 0:11–0:15: Smooth slow-motion pull-back to the exact opening view of the room. All film labels are gone. Clean luxury outro inside vertical safe zones for the full final 4 seconds: "ARYAK" appears once in the center, set in an elegant high-contrast serif typeface, with a refined letter-by-letter motion reveal and a subtle soft white shimmer with a distinct soft dark drop shadow; completely static "PREMIUM SURFACE FILMS" directly beneath in tracked-out white sans-serif with soft dark drop shadow; completely static "+971 55 769 9100" below it in bold white, in front of ${darkest ? placeOf(darkest.surface) : 'the lower cabinet fronts'}, never over a light floor, rug or sofa, with a crisp dark drop shadow for 100% legibility.`,
     '',
     ...(clean ? [] : ['ON-SCREEN LABELS (0:05–0:11 only):', 'Two short lines of crisp white geometric sans-serif text in the upper-middle third of each close-up with a soft dark drop shadow, connected by a thin white leader line ending in a small white dot anchored directly on that film\'s surface. Each label, line, and dot appears instantaneously from the first frame of its shot, stays completely static, and vanishes cleanly at the cut. Exact spelling only.', '']),
     'LIGHTING & COLOR:',
@@ -484,7 +496,7 @@ export function geminiPhotoTemplate({ room = '', films = [], person = false, cle
     '0:00-0:04 slow push-in on the whole dressed room, no text.',
     `0:04-0:11 ${count}, a designer's hand touching each matte front.${clean ? ' No text.' : ` A static two-line label, complete and sharp from its first frame, large bold white with a dark shadow, code above name, with a thin white line and dot on that front: ${f.map((x) => '"' + x.code + '" "' + x.label + '"').join(', then ')}.`}`,
     clean ? '0:11-0:15 return to the exact first shot of 0:00 (same camera, same furniture, same walls). No text.'
-      : `0:11-0:15 return to the exact first shot of 0:00 (same camera, same furniture, same walls), labels gone. Flat to the screen and centred, never tilted or painted on the furniture: "ARYAK" large in an elegant white serif with a soft shimmer, "PREMIUM SURFACE FILMS" under it, "+971 55 769 9100" below it, large bold white with a dark shadow, in front of ${darkest}, never over a light floor or rug; all static and sharp.`,
+      : `0:11-0:15 return to the exact first shot of 0:00 (same camera, same furniture, same walls), labels gone. Flat to the screen and centred, never tilted or painted on the furniture: "ARYAK" large in an elegant white serif with a soft shimmer, "PREMIUM SURFACE FILMS" under it, "+971 55 769 9100" below it, large bold white with a dark shadow, in front of ${placeOf(darkest)}, never over a light floor or rug; all static and sharp.`,
     clean ? 'Soft piano and quiet room sounds. No dialogue, no voice-over, no singing. No on-screen text, no logos, no watermarks.'
       : `Soft piano. A calm British woman says only ${f.map((x) => `"${sentence(x.label)}"`).join(', ')} and at the end "Ah-ree-ak. Premium surface films." No codes or numbers spoken. No other text.`,
   ].join('\n');
