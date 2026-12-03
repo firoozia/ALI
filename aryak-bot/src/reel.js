@@ -60,6 +60,8 @@ export async function verticalReel({ video, seconds = 15, logo = null, font = ''
     const tall = info.height > info.width;
     const cardSec = Math.max(0, Math.min(6, seconds - info.seconds));
     const vidSec = Math.min(info.seconds, seconds); // a Gemini video extended to 20 s is cut to the Reel's 15 (the owner, 21/11)
+    // a finished vertical video with its own labels, logo and number (the owner, 03/12: a 10 s one from Flow): posted as it is, never made again
+    if (tall && !tallLabels && !logo && !line && info.seconds <= seconds + 0.2) return video;
     if (tall && cardSec < 1) {
       const rows = !tallLabels ? [] : labels.length ? labels : codes.map((c) => ({ code: c, name: '' })); // a video with Gemini's own labels (23/11) gets no second set
       if (!logo && !rows.length && !line && info.seconds <= seconds + 0.2) return video;
