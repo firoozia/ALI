@@ -1113,17 +1113,17 @@ export class SocialDesk {
         : '۴. شمارهٔ واتس‌اپ پایان ویدیو را با چشم نگاه کنید، ویدیو را بارگیری کنید، همین‌جا بفرستید و زیرش بنویسید «پست»؛ آتوسا چیزی رویش نمی‌گذارد (برچسب‌ها، لوگو و شماره را خود ویدیو دارد).',
       person ? 'با آدم: خانم کنار قاب است و در عقب‌کشیدن پایانی نوک انگشتانش را روی فیلم اول می‌کشد.' : '',
     ].filter((l, i, arr) => l || (arr[i - 1] && i < arr.length - 1)).join('\n');
-    return { text: head, prompt, video: '', swatches: sw };
+    return { text: head, prompt, video: '', swatches: sw, job: { codes: films.map((f) => f.code), labels: !clean, title: plan.title_fa || plan.room }, brief: head.split('\nروش ساختن ویدیو')[0].trim() };
   }
 
   /** A post from a video the owner made (in Gemini, 21/11): its first second is the cover, the video goes out as a Reel only, with the stories. An extended video (20 s) is cut to 15. */
-  async draftVideoPost({ video, note = '' }) {
+  async draftVideoPost({ video, note = '', made = null }) { // made: { codes, labels } of the design this video was made for (the queue, 03/12)
     const { coverFrame, verticalReel, endCard } = await import('./reel.js');
     let cover;
     try { cover = await coverFrame(video); } catch (err) { return `The video could not be read (${err.message}); send it again.`; }
     const said = templateAsked(note);
     if (said.clean) note = said.note; // «پست بدون برچسب»: the video has no labels, Atossa writes the codes
-    const last = this.store.d.geminiLast;
+    const last = made ? { ...made, at: this.now() } : this.store.d.geminiLast;
     const named = this.codesIn(note);
     const codes = named.length ? named.map((c) => c.code) : (last && this.now() - last.at < 3 * 86400000 ? last.codes : []);
     // a video from the template carries Gemini's own labels (23/11): the codes are not written on it a second time

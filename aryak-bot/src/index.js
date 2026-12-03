@@ -118,7 +118,8 @@ import { applyTags } from './tags.js';
 import { makeReel } from './reel.js';
 import { waVersion } from './waversion.js';
 import { PublicBucket, TikTokClient, tiktokCommand } from './tiktok.js';
-import { GeminiImage, MetaClient, SocialDesk, SocialStore, approveDesignRequest, catalogRequest, conceptChoice, conceptsRequest, designEditRequest, designRequest, inspirationRequest, linkRequest, looksLikeDesignNote, parseSocialCommand, postRequest, reelRequest, retouchRequest } from './social.js';
+import { GeminiImage, MetaClient, SocialDesk, SocialStore, approveDesignRequest, catalogRequest, conceptChoice, conceptsRequest, designEditRequest, designRequest, inspirationRequest, linkRequest, looksLikeDesignNote, parseSocialCommand, postRequest, reelRequest, retouchRequest, withoutName } from './social.js';
+import { VideoJobs, autoRequest } from './videojobs.js';
 
 const { config, missing } = loadConfig();
 setOutLang(config.replyLanguage);
@@ -2631,6 +2632,13 @@ ${t.authorizeUrl()}`);
       return true;
     }
     // «پیشنهادهای اچ‌زد»: numbered concepts of the new catalogue; «شماره ۱ …»: the chosen one, edited, produced in full (the owner, 15/11)
+    const av = !imageOf(content) ? autoRequest(withoutName(text)) : ''; // «ساخت خودکار روشن»: the videos made on his laptop (03/12)
+    if (av && isOwner()) {
+      trace(where, 'owner', `social: automatic videos ${av}`);
+      if (av !== 'ask') { socialStore.d.autoVideo = av === 'on'; socialStore.save(); }
+      await socialSay(`ساخت خودکار ویدیو ${socialStore.d.autoVideo ? 'روشن' : 'خاموش'} است؛ ${videoJobs.waiting().length} ویدیو در صف است.${socialStore.d.autoVideo ? '' : ' طرح‌ها مثل قبل با عکس رنگ‌ها و متن برای ساختن دستی می‌آیند.'}`);
+      return true;
+    }
     const cq = !imageOf(content) ? conceptsRequest(text) : null;
     if (cq && isOwner()) {
       trace(where, 'owner', `social: ${cq.n} concepts of ${cq.family}`);
@@ -4076,6 +4084,7 @@ const socialDesk = new SocialDesk({
 const studioJid = () => (config.social.studioGroup && socialStore.d.studioGroup?.id) || null;
 /** The group of the stock drafts (the owner, 17/11): the customers' stock questions and their drafts wait there for his «yes #V1». */
 const stockJid = () => (config.availabilityFlow && config.stockGroup && socialStore.d.stockGroup?.id) || null;
+const videoJobs = new VideoJobs({ dir: path.join(config.authDir, 'social', 'videojobs') }); // the videos made on the owner's laptop (03/12)
 async function socialSay(text, image = null, video = null) {
   const content = video ? { video, caption: `🤖 ${text}`, mimetype: 'video/mp4' } : image ? { image, caption: `🤖 ${text}` } : { text: `🤖 ${text}` };
   keepLang.add(content);
@@ -4087,6 +4096,11 @@ async function socialSay(text, image = null, video = null) {
 /** A design to the owner: the room with Atossa's reasons and the caption, then the close-up, then the Reel. */
 async function socialSayDesign(d) {
   await socialSay(d.text, d.image || null);
+  if (d.prompt && d.job && socialStore.d.autoVideo) { // the laptop makes the video in his Gemini app and it comes back here (03/12)
+    const job = videoJobs.add({ prompt: d.prompt, pictures: d.swatches || [], ...d.job });
+    await socialSay(`${d.brief}\n\nویدیو در صف ساخت خودکار است (${job.id}). وقتی لپ‌تاپ آن را ساخت، همین‌جا می‌آید. تا «بله» نگویید چیزی منتشر نمی‌شود.`);
+    return;
+  }
   if (d.prompt) { // a design for the Gemini app (21/11): the swatches to attach, then the prompt alone in one message, easy to copy
     for (const s of d.swatches || []) await socialSay(`${s.code} ${s.name}`, s.image);
     await socialSay(d.prompt); // the still picture's prompt (22/11: the still first, then the video from it)
@@ -4131,6 +4145,31 @@ if (config.social.enabled) {
       logger.info('social: the designer\'s proposal of the day was sent');
     } catch (e) { logger.warn(`social: the proposal of the day failed: ${e.message}`); } finally { designing = false; }
   }, 10 * 60 * 1000).unref();
+  // the videos his laptop made: each comes to him with its stills and a draft post; a failure is told, never tried again by itself (03/12)
+  let fetching = false;
+  setInterval(async () => {
+    if (fetching || !sock?.user || botState.paused) return;
+    fetching = true;
+    try {
+      for (const r of videoJobs.take()) {
+        logger.info(`social: video job ${r.job.id}: ${r.video ? 'made' : r.until ? 'waits for the limit' : r.late ? 'late' : 'failed'}`);
+        if (r.until) { await socialSay(`سهم ساخت ویدیوی جمینای فعلاً پر است. ویدیوی «${r.job.title}» (${r.job.id}) در صف می‌ماند و بعد از ${new Date(r.until).toLocaleString('fa-IR', { timeZone: config.timezone, weekday: 'long', hour: '2-digit', minute: '2-digit' })} دوباره امتحان می‌شود.`); continue; }
+        if (r.late) { await socialSay(`ویدیوی «${r.job.title}» (${r.job.id}) هنوز در صف است. لپ‌تاپ روشن است و کروم باز است؟`); continue; }
+        if (r.failed) {
+          await socialSay(`ویدیوی «${r.job.title}» (${r.job.id}) ساخته نشد: ${r.failed}\nبرای ساختن دستی، عکس‌ها و متن زیر را به همین ترتیب به جیمینای بدهید.`);
+          const p = videoJobs.parts(r.job.id);
+          for (const [i, image] of p.pictures.entries()) await socialSay(`تصویر ${i + 1}`, image);
+          await socialSay(p.prompt);
+          continue;
+        }
+        for (const [i, image] of r.stills.entries()) await socialSay(`«${r.job.title}»، عکس ${i + 1} از ویدیو`, image);
+        const t = await socialDesk.draftVideoPost({ video: r.video, made: { codes: r.job.codes, labels: r.job.labels } });
+        await socialSay(t, socialDesk.draftPicture(t));
+        const reel = socialDesk.draftReel(t);
+        await socialSay(`${/Post #(SP\d+)/.exec(t)?.[1] ? `#${/Post #(SP\d+)/.exec(t)[1]} ` : ''}the Reel as it goes out`, null, reel || r.video);
+      }
+    } catch (e) { logger.warn(`social: the video queue failed: ${e.message}`); } finally { fetching = false; }
+  }, 60 * 1000).unref();
   // the approved posts whose good hour has come go out (the owner's yes was given earlier)
   let releasing = false;
   setInterval(async () => {
