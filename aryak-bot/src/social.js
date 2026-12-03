@@ -429,11 +429,14 @@ export function roomDressing(text, max = 170, keepLight = false) {
   }
   return out.join(' ');
 }
+const lum = (x) => { const m = /^#?([0-9A-F]{2})([0-9A-F]{2})([0-9A-F]{2})$/i.exec(x.tone?.hex || ''); return m ? 0.2126 * parseInt(m[1], 16) + 0.7152 * parseInt(m[2], 16) + 0.0722 * parseInt(m[3], 16) : 999; }; // 999: no colour known
+/** A light film (03/12: the light greige 222 came out of Gemini as a dark yellow beige): the prompt asks for its light. 160: where the studio's «light» begins. */
+const isLight = (x) => lum(x) < 999 && lum(x) > 160;
+const lightLine = (f, x) => (isLight(x) ? `; brightly lit, as light as Image ${f.indexOf(x) + 1}, never darker or yellower` : '');
 const DRESSED = 'Fully furnished and styled: a large textured rug, layered soft furnishings, sculptural lamps, framed art on the walls, a tall plant in a stone planter, ceramics and books on open shelves, slim metal profiles and shadow gaps on the joinery, a ceiling with a recessed cove, a window with floor-length sheer curtains.';
 export function geminiTemplate({ room = '', films = [], person = false, clean = false, dressing = '', detail = '', style = '' } = {}) {
   const f = films.slice(0, 3).map((x) => ({ ...x, surface: surfaceOf(x.where), label: shortName(x.name) || x.code }));
   const n = f.length;
-  const lum = (x) => { const m = /^#?([0-9A-F]{2})([0-9A-F]{2})([0-9A-F]{2})$/i.exec(x.tone?.hex || ''); return m ? 0.2126 * parseInt(m[1], 16) + 0.7152 * parseInt(m[2], 16) + 0.0722 * parseInt(m[3], 16) : 999; };
   const darkest = [...f].sort((x, y) => lum(x) - lum(y))[0];
   // the room first and its signature detail, then the films (29/11: nine seconds of flat panels left no time for the design)
   const slots = n === 3 ? ['0:05–0:07', '0:07–0:09', '0:09–0:11'] : n === 2 ? ['0:05–0:08', '0:08–0:11'] : ['0:05–0:11'];
@@ -445,7 +448,7 @@ export function geminiTemplate({ room = '', films = [], person = false, clean = 
     `Photorealistic ultra-luxury architectural showcase video, vertical 9:16 framing from floor to ceiling, 15 seconds, of ${roomOf(room)} in a bespoke Dubai villa. Apply the ${['', 'attached image', 'two attached images', 'three attached images'][n]} strictly as seamless architectural PVC film finishes vacuum-pressed onto MDF cabinetry—never show them as flat swatches or boards—preserving exact swatch color, grain direction, and dead-matte texture with zero gloss or plastic glare.`,
     '',
     'SURFACE MAPPING (apply exclusively to assigned surfaces):',
-    ...f.map((x, i) => `- Image ${i + 1} (${plainWords(x.words, 16)}) ONLY on ${x.surface}.`),
+    ...f.map((x, i) => `- Image ${i + 1} (${plainWords(x.words, 16)}) ONLY on ${x.surface}${lightLine(f, x)}.`),
     '',
     'ROOM DESIGN (a fully dressed, lived-in luxury room, never empty or bare; every surface that is not a film is real stone, plaster, metal, glass, wood or fabric):',
     ...(styleLine(style) ? [styleLine(style)] : []),
@@ -457,7 +460,7 @@ export function geminiTemplate({ room = '', films = [], person = false, clean = 
     `SHOT LIST (${n + 3} clean cuts, smooth motorized gimbal motion, 15 seconds total):`,
     '- 0:00–0:03: Calm eye-level wide vertical view of the entire dressed room with all its furniture and styling, slow continuous push-in. Clean frame, no text.',
     '- 0:03–0:05: Medium vertical shot of the signature detail with the styled objects around it, slow vertical tilt. Clean frame, no text.',
-    ...f.map((x, i) => `- ${slots[i]}: Close vertical view of ${x.surface} with the edges, hardware and the light grazing them, slow horizontal glide ${hands[i]}.${clean ? '' : ` Label ${i + 1}: "${x.code}" on line 1, "${x.label}" on line 2.`}`),
+    ...f.map((x, i) => `- ${slots[i]}: Close vertical view of ${x.surface} with the edges, hardware and ${isLight(x) ? 'bright even light on' : 'the light grazing'} them, slow horizontal glide ${hands[i]}.${clean ? '' : ` Label ${i + 1}: "${x.code}" on line 1, "${x.label}" on line 2.`}`),
     clean ? '- 0:11–0:15: Smooth slow-motion pull-back to the exact opening view of the room. Clean frame, no text.'
       : `- 0:11–0:15: Smooth slow-motion pull-back to the exact opening view of the room. All film labels are gone. Clean luxury outro inside vertical safe zones for the full final 4 seconds: "ARYAK" appears once in the center, set in an elegant high-contrast serif typeface, with a refined letter-by-letter motion reveal and a subtle soft white shimmer with a distinct soft dark drop shadow; completely static "PREMIUM SURFACE FILMS" directly beneath in tracked-out white sans-serif with soft dark drop shadow; completely static "+971 55 769 9100" below it in bold white, in front of ${darkest ? placeOf(darkest.surface) : 'the lower cabinet fronts'}, never over a light floor, rug or sofa, with a crisp dark drop shadow for 100% legibility.`,
     '',
@@ -481,14 +484,12 @@ export function geminiPhotoTemplate({ room = '', films = [], person = false, cle
   const n = f.length;
   const ref = `Image ${n + 1}`;
   const count = ['', 'one close view', 'two close views, one per film', 'three close views, one per film'][n];
-  const lum = (x) => { const m = /^#?([0-9A-F]{2})([0-9A-F]{2})([0-9A-F]{2})$/i.exec(x.tone?.hex || ''); return m ? 0.2126 * parseInt(m[1], 16) + 0.7152 * parseInt(m[2], 16) + 0.0722 * parseInt(m[3], 16) : 999; };
   const darkest = [...f].sort((x, y) => lum(x) - lum(y))[0]?.surface || 'the darkest fronts';
-  const light = (x) => (lum(x) < 999 && lum(x) > 190 ? `; brightly lit, as light as Image ${f.indexOf(x) + 1}, never darker or yellower` : '');
   return [
     `${ref} is the room to follow (ignore any phone screen, app button, text, logo or watermark on it). Design a richer, more modern version of it as ${roomOf(room)} in a luxury Dubai villa: keep its room type, layout, main furniture, joinery character and camera side, and add your own best joinery details, furniture, styling and layered lighting. You are the designer; make it as detailed and current as you can.`,
     '',
     `${n === 1 ? 'Image 1 is a film colour' : `Images 1 to ${n} are film colours`} for the fronts, never objects in the room. Match each colour exactly, dead matte:`,
-    ...f.map((x, i) => `- Image ${i + 1} (${plainWords(x.words, 16)}) ONLY on ${x.surface}${light(x)}.`),
+    ...f.map((x, i) => `- Image ${i + 1} (${plainWords(x.words, 16)}) ONLY on ${x.surface}${lightLine(f, x)}.`),
     `${ref} gives only ideas and is never shown itself. Take no colour from it. Films are only on vertical fronts, never on a worktop or floor. All doors and drawers stay closed.`,
     ...(person ? ['', GEMINI_PERSON.replace('In the pull back', 'In the final shot').replace('{SURFACE}', f[0]?.surface || 'the cabinet doors')] : []),
     '',

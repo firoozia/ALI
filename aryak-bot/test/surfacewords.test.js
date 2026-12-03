@@ -28,3 +28,15 @@ test('the number stands in front of the darkest film, named in short, never on a
   const short = geminiTemplate({ room: 'kitchen', films: [{ ...films[1], where: 'black and brass doors' }] });
   assert.match(short, /in front of the black and brass doors, never/, 'a short name is kept whole');
 });
+
+test('a light film asks for its light in both prompts (video V1: the light greige came out a dark yellow beige); a dark one does not', () => {
+  for (const p of [geminiTemplate({ room: 'majlis', films }), geminiPhotoTemplate({ room: 'majlis', films })]) {
+    assert.match(p, /ONLY on the tall storage doors; brightly lit, as light as Image 1, never darker or yellower\./);
+    assert.equal(p.split('brightly lit').length, 2, 'only the light film');
+  }
+  const p = geminiTemplate({ room: 'majlis', films });
+  assert.match(p, /Close vertical view of the tall storage doors with the edges, hardware and bright even light on them,/);
+  assert.match(p, /into the dining room with the edges, hardware and the light grazing them,/);
+  const at = (hex) => geminiTemplate({ room: 'majlis', films: [{ ...films[0], tone: hex ? { hex } : null }] }).includes('brightly lit');
+  assert.deepEqual([at('#AFAAA5'), at('#848174'), at('')], [true, false, false], 'a light-mid film too, a mid grey not, an unknown colour not');
+});

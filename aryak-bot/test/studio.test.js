@@ -1322,7 +1322,7 @@ test('Atossa matches the Gem (the owner, 23/11): Gemini\'s mother prompt filled 
   assert.deepEqual(templateAsked('کمد'), { clean: false, two: false, note: 'کمد' });
   const films = [{ code: 'HZ812', name: 'Dark walnut', where: 'full-height tall doors', words: 'Very dark brown walnut' }, { code: 'HZ818', name: 'Ivory cream', where: 'the lower doors', words: 'Pale ivory-cream solid' }, { code: '212', name: 'Olive khaki solid', where: 'island side panels', words: 'Deep dark olive-khaki solid' }];
   assert.deepEqual(['Olive khaki solid', 'Greige whitewashed oak', 'Dark walnut matte', 'Golden sycamore', 'Ivory cream'].map(shortName), ['OLIVE KHAKI', 'GREIGE OAK', 'DARK WALNUT', 'SYCAMORE', 'IVORY CREAM'], 'one or two words of the catalogue name');
-  films[0].tone = { hex: '#B9A992' }; films[2].tone = { hex: '#3F4030' };
+  films[0].tone = { hex: '#5A4634' }; films[2].tone = { hex: '#3F4030' };
   const p = geminiTemplate({ room: 'a warm Italian villa kitchen', films });
   assert.match(p, /15 seconds, of an Italian villa kitchen in a bespoke Dubai villa\./, 'no tinting word, the right article');
   assert.match(p, /- Image 1 \(Very dark brown walnut\) ONLY on the full-height tall doors\./, 'the wording word for word');
