@@ -15,7 +15,7 @@ test('a design from his photo (the owner, 02/12): Gemini sees the photo and desi
   assert.match(p, /- Image 3 \(Pale ivory\) ONLY on the upper doors; brightly lit, as light as Image 3, never darker or yellower\./, 'a light film gets light, the dark one does not');
   assert.match(p, /"HZ825" "PETROL BLUE", then "HZ822" "TAUPE GREY", then "HZ818" "IVORY CREAM"/);
   assert.match(p, /return to the exact first shot of 0:00[\s\S]*"\+971 55 769 9100"[\s\S]*in front of the tall wardrobe doors/, 'the first room again, the number on the darkest film');
-  assert.match(p, /never tilted or painted on the furniture/); assert.match(p, /Image 4 gives only ideas and is never shown itself\. Take no colour from it\./);
+  assert.match(p, /never tilted or painted on the furniture/); assert.match(p, /Image 4 gives only ideas and is never shown itself\. Take no colour from it: it is black and white on purpose/);
   assert.match(p, /says only "Petrol blue\.", "Taupe grey\.", "Ivory cream\." and at the end "Ah-ree-ak\. Premium surface films\."/);
   assert.ok(p.split(/\s+/).length < 480, 'short: Gemini keeps room to design');
   assert.doesNotMatch(p, /\b(warm|golden|amber)\b|minimal|on line 1/i);

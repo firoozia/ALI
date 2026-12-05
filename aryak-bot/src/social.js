@@ -432,7 +432,12 @@ export function roomDressing(text, max = 170, keepLight = false) {
 const lum = (x) => { const m = /^#?([0-9A-F]{2})([0-9A-F]{2})([0-9A-F]{2})$/i.exec(x.tone?.hex || ''); return m ? 0.2126 * parseInt(m[1], 16) + 0.7152 * parseInt(m[2], 16) + 0.0722 * parseInt(m[3], 16) : 999; }; // 999: no colour known
 /** A light film (03/12: the light greige 222 came out of Gemini as a dark yellow beige): the prompt asks for its light. 160: where the studio's «light» begins. */
 const isLight = (x) => lum(x) < 999 && lum(x) > 160;
-const lightLine = (f, x) => (isLight(x) ? `; brightly lit, as light as Image ${f.indexOf(x) + 1}, never darker or yellower` : '');
+/** A grey-based solid (05/12: the greige 229 and the dark grey 1818 came out brown, the colours of the room in the owner's photo): its grey
+ * undertone is said, so warm light and a brown room cannot turn it brown. Woods and coloured films keep their own words. */
+const RGB = (x) => (/^#?([0-9A-F]{2})([0-9A-F]{2})([0-9A-F]{2})$/i.exec(x.tone?.hex || '') || []).slice(1).map((v) => parseInt(v, 16));
+const WOODY = /oak|ash|walnut|wood|grain|pine|beech|teak|elm|maple|cherry|larch|wenge|zebrano|marble|stone (?:look|effect|pattern)|travertine|concrete|terrazzo/i;
+export const isGreyBase = (x) => { const c = RGB(x); return c.length === 3 && !WOODY.test(`${x.name || ''} ${x.look || ''} ${x.words || ''}`) && c[0] - c[2] >= 0 && c[0] - c[2] <= 16 && Math.max(...c) - Math.min(...c) < 25; };
+const lightLine = (f, x) => `${isLight(x) ? `; brightly lit, as light as Image ${f.indexOf(x) + 1}, never darker or yellower` : ''}${isGreyBase(x) ? `; a grey undertone exactly as Image ${f.indexOf(x) + 1}, never brown, tan or yellow` : ''}`;
 const DRESSED = 'Fully furnished and styled: a large textured rug, layered soft furnishings, sculptural lamps, framed art on the walls, a tall plant in a stone planter, ceramics and books on open shelves, slim metal profiles and shadow gaps on the joinery, a ceiling with a recessed cove, a window with floor-length sheer curtains.';
 export function geminiTemplate({ room = '', films = [], person = false, clean = false, dressing = '', detail = '', style = '' } = {}) {
   const f = films.slice(0, 3).map((x) => ({ ...x, surface: surfaceOf(x.where), label: shortName(x.name) || x.code }));
@@ -490,12 +495,12 @@ export function geminiPhotoTemplate({ room = '', films = [], person = false, cle
     '',
     `${n === 1 ? 'Image 1 is a film colour' : `Images 1 to ${n} are film colours`} for the fronts, never objects in the room. Match each colour exactly, dead matte:`,
     ...f.map((x, i) => `- Image ${i + 1} (${plainWords(x.words, 16)}) ONLY on ${x.surface}${lightLine(f, x)}.`),
-    `${ref} gives only ideas and is never shown itself. Take no colour from it. Films are only on vertical fronts, never on a worktop or floor. All doors and drawers stay closed.`,
+    `${ref} gives only ideas and is never shown itself. Take no colour from it: it is black and white on purpose, and every front, door, drawer and panel of the room is repainted in Images 1 to ${n}, none keeps the look of ${ref}. Films are only on vertical fronts seen directly, never on a worktop or floor, never behind glass or inside a lit display bay. All doors and drawers stay closed.`,
     ...(person ? ['', GEMINI_PERSON.replace('In the pull back', 'In the final shot').replace('{SURFACE}', f[0]?.surface || 'the cabinet doors')] : []),
     '',
     '15 seconds, vertical 9:16, full frame, bright, even, strictly neutral 5500K light, one single room in every shot: the same walls, furniture, lamps, ceiling and floor, and every joinery detail in the same place, from the first frame to the last.',
     '0:00-0:04 slow push-in on the whole dressed room, no text.',
-    `0:04-0:11 ${count}, a designer's hand touching each matte front.${clean ? ' No text.' : ` A static two-line label, complete and sharp from its first frame, large bold white with a dark shadow, code above name, with a thin white line and dot on that front: ${f.map((x) => '"' + x.code + '" "' + x.label + '"').join(', then ')}.`}`,
+    `0:04-0:11 ${count}, a designer's hand touching the film itself on each matte front, never glass.${clean ? ' No text.' : ` A static two-line label, complete and sharp from its first frame, large bold white with a dark shadow, code above name, with a thin white line and dot on that front: ${f.map((x) => '"' + x.code + '" "' + x.label + '"').join(', then ')}.`}`,
     clean ? '0:11-0:15 return to the exact first shot of 0:00 (same camera, same furniture, same walls). No text.'
       : `0:11-0:15 return to the exact first shot of 0:00 (same camera, same furniture, same walls), labels gone. Flat to the screen and centred, never tilted or painted on the furniture: "ARYAK" large in an elegant white serif with a soft shimmer, "PREMIUM SURFACE FILMS" under it, "+971 55 769 9100" below it, large bold white with a dark shadow, in front of ${placeOf(darkest)}, never over a light floor or rug; all static and sharp.`,
     clean ? 'Soft piano and quiet room sounds. No dialogue, no voice-over, no singing. No on-screen text, no logos, no watermarks.'
@@ -554,6 +559,11 @@ export async function cleanSwatch(buf) {
   const { width: W, height: H } = await sharp(buf).metadata();
   const side = Math.round(Math.min(W, H) * 0.8);
   return sharp(buf).extract({ left: Math.round((W - side) / 2), top: Math.round((H - side) / 2), width: side, height: side }).resize(1024, 1024).jpeg({ quality: 92 }).toBuffer();
+}
+/** The owner's reference photo for Gemini, in black and white (05/12): the room's own colours cannot leak into the films. */
+export async function greyPhoto(buf) {
+  const sharp = (await import('sharp')).default;
+  return sharp(buf).rotate().greyscale().jpeg({ quality: 92 }).toBuffer();
 }
 /** Two films the viewer cannot tell apart on video (the deep session, 22/11: two light greige oaks, two off-whites, two dark walnuts, near-black with black-green):
  * the same kind (wood or solid) and almost the same colour. Returns the pairs of codes. */
@@ -1020,7 +1030,7 @@ export class SocialDesk {
       code ? `\nThe owner asks for a design built around film ${code}: it is the main film.` : '',
       turn ? turnBrief(turn) : '', // the round of rooms and styles (03/12)
       note ? `\nThe owner's words: ${note}` : '',
-      inspiration ? '\nThe owner sent the attached picture as the design to make (the owner, 19/11: the reference was ignored, its kitchen became a laundry room seen from the garage). Draw THE SAME ROOM: the same room type, the same layout and main pieces (island, tall bank, shelves, ceiling), the same camera place and angle (inside the room), the same light and mood. Only the fronts and surfaces become ARYAK films from the list, chosen to match the picture\'s colours and materials. Never move it to another room, never change the camera, never copy a brand, a logo or text from it. Say in inspiration_fa that the design follows the owner\'s picture.' : '',
+      inspiration ? '\nThe owner sent the attached picture as the design to make (the owner, 19/11: the reference was ignored, its kitchen became a laundry room seen from the garage). Draw THE SAME ROOM: the same room type, the same layout and main pieces (island, tall bank, shelves, ceiling), the same camera place and angle (inside the room), the same light and mood. Only the fronts and surfaces become ARYAK films from the list, chosen to match the picture\'s colours and materials. Never move it to another room, never change the camera, never copy a brand, a logo or text from it. Films go only on open fronts the camera sees directly (doors, drawers, island sides, wall panels), never behind glass, inside a lit display bay or niche, or on a back panel or shelf (05/12: a film inside the glass bays kept the bays\' brown). Say in inspiration_fa that the design follows the owner\'s picture.' : '',
       this.todayLooks() ? `\nWhat today's pictures from the design press show (your own eye this morning):\n${this.todayLooks()}` : '',
       this.todayInstagram() ? `\nWhat is working on Instagram now (the most liked recent posts of leading design accounts, your own look this morning):\n${this.todayInstagram()}` : '',
       this.ownerInspirations() ? `\nPosts the owner sent you because he likes them (his taste; take from them, never copy):\n${this.ownerInspirations()}` : '',
@@ -1131,7 +1141,8 @@ export class SocialDesk {
       const orig = fs.readFileSync(path.join(this.catalogDir, all[f.code].file));
       sw.push({ code: f.code, name: f.name, image: await cleanSwatch(orig).catch(() => orig) }); // edge to edge, no printed code (Gemini, 22/11)
     }
-    if (inspiration) sw.push({ code: 'عکس رفرنس شما', name: `(تصویر ${films.length + 1}، آخر از همه)`, image: inspiration.image }); // Gemini designs from the photo itself (02/12)
+    // Gemini designs from the photo itself (02/12), in black and white (05/12: in colour its brown display bays and taupe island became 1818 and 229)
+    if (inspiration) sw.push({ code: 'عکس رفرنس شما', name: `(تصویر ${films.length + 1}، آخر از همه)`, image: await greyPhoto(inspiration.image).catch(() => inspiration.image) });
     const head = [
       `طرح برای جمینای: ${plan.title_fa || plan.room}`,
       plan.why_fa || '',

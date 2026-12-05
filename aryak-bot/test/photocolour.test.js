@@ -1,0 +1,44 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { geminiPhotoTemplate, geminiTemplate, greyPhoto, isGreyBase } from '../src/social.js';
+import { ruleFaults } from '../src/designrules.js';
+
+const sharp = (await import('sharp')).default;
+// the closet video of 05/12: 229 greige and 1818 dark grey came out brown, the colours of the owner's photo; 112 ash stayed right
+const films = [
+  { code: '229', name: 'Greige', where: 'tall wardrobe doors', words: 'Light-medium stone-greige solid', tone: { hex: '#AFABA2' } },
+  { code: '112', name: 'Pale ash', look: 'ash wood grain', where: 'mirror pillars', words: 'Pale biscuit-greige ash', tone: { hex: '#C8B9A6' } },
+  { code: '1818', name: 'Taupe grey', where: 'island drawer fronts', words: 'Dark muted taupe-grey solid', tone: { hex: '#57544D' } },
+];
+
+test('a grey-based solid is told its grey undertone; a wood or a coloured film is not', () => {
+  assert.deepEqual(films.map(isGreyBase), [true, false, true]);
+  assert.equal(isGreyBase({ name: 'Petrol blue', tone: { hex: '#20373F' } }), false);
+  assert.equal(isGreyBase({ name: 'Ivory', tone: { hex: '#F3EFE2' } }), false);
+  const p = geminiPhotoTemplate({ room: 'walk-in closet', films });
+  assert.match(p, /- Image 3 \(Dark muted taupe-grey solid\) ONLY on the island drawer fronts; a grey undertone exactly as Image 3, never brown, tan or yellow\./);
+  assert.match(p, /- Image 1 \([^)]*\) ONLY on the tall wardrobe doors; brightly lit, as light as Image 1, never darker or yellower; a grey undertone exactly as Image 1, never brown/);
+  assert.match(p, /- Image 2 \(Pale biscuit-greige ash\) ONLY on the mirror pillars; brightly lit[^;\n]*\.\n/);
+  assert.match(geminiTemplate({ room: 'kitchen', films }), /ONLY on the island drawer fronts; a grey undertone exactly as Image 3/);
+});
+
+test('the photo goes to Gemini in black and white, and the prompt says why; the hand touches the film, never glass', async () => {
+  const p = geminiPhotoTemplate({ room: 'walk-in closet', films });
+  assert.match(p, /Image 4 gives only ideas and is never shown itself\. Take no colour from it: it is black and white on purpose, and every front, door, drawer and panel of the room is repainted in Images 1 to 3, none keeps the look of Image 4\./);
+  assert.match(p, /never behind glass or inside a lit display bay/);
+  assert.match(p, /a designer's hand touching the film itself on each matte front, never glass/);
+  const brown = await sharp({ create: { width: 40, height: 30, channels: 3, background: { r: 120, g: 80, b: 40 } } }).jpeg().toBuffer();
+  const g = await greyPhoto(brown);
+  const { channels } = await sharp(g).stats();
+  const means = channels.slice(0, 3).map((c) => Math.round(c.mean));
+  assert.ok(Math.max(...means) - Math.min(...means) <= 1, `grey: ${means}`);
+  assert.deepEqual([(await sharp(g).metadata()).width, (await sharp(g).metadata()).height], [40, 30]);
+});
+
+test('a film behind glass or inside a display bay goes back to the designer; a wall behind the bed does not', () => {
+  const f = (where) => [{ code: '1818', where }];
+  for (const w of ['the back panels and drawer fronts inside the glass display bays', 'glazed tall doors', 'back panels of the open shelving', 'drawer fronts inside the lit niches'])
+    assert.ok(ruleFaults({ films: f(w), want: 1 }).some((x) => /never behind glass/.test(x)), w);
+  for (const w of ['the wall panels behind the bed', 'tall wardrobe doors', 'island drawer fronts and sides', 'the central feature wall with arched niches'])
+    assert.ok(!ruleFaults({ films: f(w), want: 1 }).some((x) => /never behind glass/.test(x)), w);
+});

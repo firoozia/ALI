@@ -31,7 +31,7 @@ test('the number stands in front of the darkest film, named in short, never on a
 
 test('a light film asks for its light in both prompts (video V1: the light greige came out a dark yellow beige); a dark one does not', () => {
   for (const p of [geminiTemplate({ room: 'majlis', films }), geminiPhotoTemplate({ room: 'majlis', films })]) {
-    assert.match(p, /ONLY on the tall storage doors; brightly lit, as light as Image 1, never darker or yellower\./);
+    assert.match(p, /ONLY on the tall storage doors; brightly lit, as light as Image 1, never darker or yellower; a grey undertone exactly as Image 1, never brown, tan or yellow\./); // a greige (05/12)
     assert.equal(p.split('brightly lit').length, 2, 'only the light film');
   }
   const p = geminiTemplate({ room: 'majlis', films });

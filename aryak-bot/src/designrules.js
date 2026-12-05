@@ -51,7 +51,10 @@ export function mendChoice({ codes, pool, fresh = [], named = [], want = 3, clas
   return { keep, need };
 }
 
-const FLAT = /\b(work\s?-?tops?|counter\s?-?tops?|(?:island|table|desk|bench|shelf|vanity)\s?-?tops?|floors?|flooring|ceilings?|back\s?-?splash(?:es)?)\b/i;
+/** A surface the camera sees only through glass or deep inside (05/12: 1818 on «the back panels and drawer fronts inside the glass display bays»
+ * kept the brown of the photo's bays, and the hand touched the glass). */
+const HIDDEN = /\b(glass|glazed|vitrines?|display (?:bays?|cases?|cabinets?|niches?)|(?:behind|inside|within) (?:the )?(?:lit |open )?(?:display|vitrine|bays?|niches?|shelves|shelving)|back\s?-?panels?|insides? of)\b/i; // «wall panels behind the bed» stays allowed
+const FLAT =/\b(work\s?-?tops?|counter\s?-?tops?|(?:island|table|desk|bench|shelf|vanity)\s?-?tops?|floors?|flooring|ceilings?|back\s?-?splash(?:es)?)\b/i;
 /** The broken rules of a design, each as an instruction for the designer. named: the owner chose these films himself, so the balance is his. */
 export function ruleFaults({ films, want = 3, fresh = null, named = [], classOf = filmClass }) {
   const out = [];
@@ -66,6 +69,7 @@ export function ruleFaults({ films, want = 3, fresh = null, named = [], classOf 
   if (fresh?.length && !named.length && !films.some((f) => fresh.includes(f.code))) out.push('use at least one film that has not been shown in this round');
   const where = films.map((f) => String(f.where || '').toLowerCase().replace(/\s+/g, ' ').trim());
   where.forEach((w, i) => { if (FLAT.test(w.replace(/floor[\s-]+to[\s-]+ceiling/g, ''))) out.push(`film ${films[i].code} is on «${w}»: films go only on vertical fronts (doors, drawers, island sides, wall panels)`); });
+  where.forEach((w, i) => { if (HIDDEN.test(w)) out.push(`film ${films[i].code} is on «${w}»: films go only on open fronts the camera sees directly, never behind glass, inside a display bay or niche, or on a back panel`); });
   if (where.filter(Boolean).length > 1 && new Set(where).size !== where.length) out.push('each film needs its own surface');
   return out;
 }
