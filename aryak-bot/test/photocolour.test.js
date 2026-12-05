@@ -37,8 +37,10 @@ test('the photo goes to Gemini in black and white, and the prompt says why; the 
 
 test('a film behind glass or inside a display bay goes back to the designer; a wall behind the bed does not', () => {
   const f = (where) => [{ code: '1818', where }];
-  for (const w of ['the back panels and drawer fronts inside the glass display bays', 'glazed tall doors', 'back panels of the open shelving', 'drawer fronts inside the lit niches'])
+  for (const w of ['the back panels and drawer fronts inside the glass display bays', 'glazed tall doors', 'back panels of the open shelving', 'drawer fronts inside the lit niches', 'shelf backs behind the smoked glass', 'glass doors of the display'])
     assert.ok(ruleFaults({ films: f(w), want: 1 }).some((x) => /never behind glass/.test(x)), w);
-  for (const w of ['the wall panels behind the bed', 'tall wardrobe doors', 'island drawer fronts and sides', 'the central feature wall with arched niches'])
+  // 05/12 live: the doors beside the bays were refused three times and no design came
+  for (const w of ['the wall panels behind the bed', 'tall wardrobe doors', 'island drawer fronts and sides', 'the central feature wall with arched niches',
+    'tall wardrobe doors beside the glass bays and vanity drawer fronts', 'solid tall wardrobe doors on the right of the glass bays and the island drawer fronts and side panel', 'the frame around the glass display cabinets'])
     assert.ok(!ruleFaults({ films: f(w), want: 1 }).some((x) => /never behind glass/.test(x)), w);
 });

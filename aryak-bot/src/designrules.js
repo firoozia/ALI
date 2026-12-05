@@ -52,8 +52,9 @@ export function mendChoice({ codes, pool, fresh = [], named = [], want = 3, clas
 }
 
 /** A surface the camera sees only through glass or deep inside (05/12: 1818 on «the back panels and drawer fronts inside the glass display bays»
- * kept the brown of the photo's bays, and the hand touched the glass). */
-const HIDDEN = /\b(glass|glazed|vitrines?|display (?:bays?|cases?|cabinets?|niches?)|(?:behind|inside|within) (?:the )?(?:lit |open )?(?:display|vitrine|bays?|niches?|shelves|shelving)|back\s?-?panels?|insides? of)\b/i; // «wall panels behind the bed» stays allowed
+ * kept the brown of the photo's bays, and the hand touched the glass). Only the surface itself: «doors beside the glass bays» and «wall panels
+ * behind the bed» stay allowed (05/12: the first rule refused the doors beside the bays three times). */
+const HIDDEN = /\b((?:behind|inside|within|through|in) (?:the )?(?:\w+ ){0,2}(?:glass|glazed|display|vitrines?|bays?|niches?|shelves|shelving)|glass (?:doors?|fronts?|panels?)|glazed|back\s?-?panels?|insides? of)\b/i;
 const FLAT =/\b(work\s?-?tops?|counter\s?-?tops?|(?:island|table|desk|bench|shelf|vanity)\s?-?tops?|floors?|flooring|ceilings?|back\s?-?splash(?:es)?)\b/i;
 /** The broken rules of a design, each as an instruction for the designer. named: the owner chose these films himself, so the balance is his. */
 export function ruleFaults({ films, want = 3, fresh = null, named = [], classOf = filmClass }) {
