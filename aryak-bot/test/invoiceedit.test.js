@@ -30,7 +30,7 @@ test('the plan: a new line at the system price or the given one, more of a line 
   assert.deepEqual(plan.problems, []);
   assert.deepEqual(plan.rows.map((r) => r.text), [
     'Add 102: new line 5 m × 13.00 = *65.00*',
-    'Add 215: 6 m → 11 m (+5 m × 14.00 = *70.00*) — the line keeps its rate 14.00, the price you gave (20.00) is not used',
+    'Add 215: 6 m → 11 m (+5 m × 14.00 = *70.00*) — the line keeps its rate 14.00, the price you gave (20.00) is not used (a new rate: price 215 20.00aed)',
     'Remove 303: 12 m → 7 m (−5 m × 7.00 = *−35.00*)']);
   assert.deepEqual(plan.rows.map((r) => r.sign), ['🟢', '🟢', '🔴']);
   assert.equal(plan.lines.some((l) => l.DetailType === 'SubTotalLine'), false); // QuickBooks recomputes it
@@ -96,4 +96,23 @@ test('a changed invoice, writing switched off, a total that differs and a lost P
   assert.match((await diff.edits.decide({ verb: 'yes', id: 'W1' })).join('\n'), /The total in QuickBooks is 300\.00 but the preview said 244.65/); delete globalThis.__total;
   const lost = desk(); lost.qbo.getBinary = async () => { throw new Error('x'); }; await lost.edits.request({ number: '10003', ops: [{ kind: 'add', code: '102', qty: 5, price: null }], requester: 'owner' });
   assert.match((await lost.edits.decide({ verb: 'yes', id: 'W1' })).join('\n'), /updated PDF could not be fetched or sent; the invoice was changed/);
+});
+
+test('a new rate for a line on the invoice: «price <code> <n>aed», or a line without a verb «<code> <m> <n>aed» (live 05/12: «1815 180m 9aed» was not read)', () => {
+  const r = parseEditRequest('Atossa edit invoice 10152\n1815 180m 9aed\nprice 303 9aed\nrate 215 = 15\n102 5m\nhello there');
+  assert.deepEqual(r.ops, [{ kind: 'set', code: '1815', qty: 180, price: 9 }, { kind: 'price', code: '303', qty: null, price: 9 }, { kind: 'price', code: '215', qty: null, price: 15 },
+    { kind: 'set', code: '102', qty: 5, price: null }]);
+  assert.deepEqual(r.bad, ['hello there'], 'a line with no code is still refused');
+  assert.deepEqual(parseEditRequest('edit invoice 10003\n303 12m /9aed').ops, [{ kind: 'set', code: '303', qty: 12, price: 9 }]);
+  const plan = planEdit({ inv: invoice(), items, taxRate: 5, ops: [{ kind: 'price', code: '303', qty: null, price: 9 }, { kind: 'set', code: '215', qty: 10, price: null }] });
+  assert.deepEqual(plan.problems, []);
+  assert.deepEqual(plan.rows.map((x) => x.text), ['Price 303: 12 m × 7.00 → 12 m × 9.00 = *108.00* (+24.00)', 'Set 215: 6 m × 14.00 → 10 m × 14.00 = *140.00* (+56.00)']);
+  const sales = plan.lines.filter((l) => l.DetailType === 'SalesItemLineDetail');
+  assert.deepEqual(sales.map((l) => [l.Id, l.SalesItemLineDetail.ItemRef.value, l.SalesItemLineDetail.Qty, l.SalesItemLineDetail.UnitPrice, l.Amount]), [['1', '2', 10, 14, 140], ['2', '3', 12, 9, 108]], 'the same lines, in their place');
+  assert.equal(plan.after, 260.4); // (140 + 108) plus 5 % tax
+  assert.match(planEdit({ inv: invoice(), items, ops: [{ kind: 'price', code: '102', qty: null, price: 9 }] }).problems[0], /not on the invoice/);
+  assert.match(planEdit({ inv: invoice(), items, ops: [{ kind: 'set', code: '102', qty: 5, price: null }] }).problems[0], /for a new line write: add 102 5m/);
+  assert.match(planEdit({ inv: invoice(), items, ops: [{ kind: 'price', code: '303', qty: null, price: 7 }] }).problems[0], /nothing to change/);
+  const two = invoice({ Line: [sale('1', '3', 6, 14), sale('2', '3', 12, 7)] });
+  assert.match(planEdit({ inv: two, items, ops: [{ kind: 'price', code: '303', qty: null, price: 9 }] }).problems[0], /on 2 lines/);
 });

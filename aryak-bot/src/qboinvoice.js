@@ -69,8 +69,9 @@ export function englishCommand(text) {
 }
 
 /**
- * «edit invoice 10003» and one change per line: «add 102 5m», «add 102=5m /13aed», «remove 303 5m», «remove 303» (the whole line). Returns { number, ops, bad } or null when the first line is no edit.
- * ops: [{ kind: 'add' | 'remove', code, qty (null = the whole line), price (null = the system price) }]; bad: the lines that could not be read.
+ * «edit invoice 10003» and one change per line: «add 102 5m», «add 102=5m /13aed», «remove 303 5m», «remove 303» (the whole line), «price 303 9aed» (a new rate, the metres kept),
+ * «303 180m 9aed» (the line becomes 180 m at 9). Returns { number, ops, bad } or null when the first line is no edit.
+ * ops: [{ kind: 'add' | 'remove' | 'price' | 'set', code, qty (null = the whole line), price (null = the system price) }]; bad: the lines that could not be read.
  */
 export function parseEditRequest(text) {
   const lines = String(text || '').replace(/\r/g, '').split('\n').map((l) => normalizeDigits(l).trim()).filter(Boolean);
@@ -81,6 +82,12 @@ export function parseEditRequest(text) {
   for (const line of lines.slice(1)) {
     const whole = /^(?:remove|delete|del)\s+([A-Za-z0-9][\w.-]*)$/i.exec(line);
     if (whole) { ops.push({ kind: 'remove', code: whole[1], qty: null, price: null }); continue; }
+    // a new price for a line already on the invoice, its metres kept: «price 1815 9aed» (the owner, 05/12: Muzffar wanted 1815 at 9 instead of 8)
+    const pr = /^(?:price|rate|new\s+price|change\s+price)\s+([A-Za-z0-9][\w.-]*?)\s*(?:[=:/@]\s*|\s+)(\d+(?:\.\d+)?)\s*(?:aed|dhs?|dirhams?)?$/i.exec(line);
+    if (pr && Number(pr[2]) > 0) { ops.push({ kind: 'price', code: pr[1], qty: null, price: Number(pr[2]) }); continue; }
+    // a line without a verb, «1815 180m 9aed» (what he wrote, live 05/12): the line of that code on the invoice BECOMES these metres (and this price); never a new line
+    const set = /^((?=[\w.-]*\d)[A-Za-z0-9][\w.-]*?)\s*(?:[=x*:]\s*|\s+)(\d+(?:\.\d+)?)\s*(?:m|mtr|mtrs|meters?|metres?|rolls?|pcs?|pieces?)?\s*(?:(?:[/@]\s*|\s+)(\d+(?:\.\d+)?)\s*(?:aed|dhs?|dirhams?)?)?$/i.exec(line);
+    if (set && Number(set[2]) > 0 && (set[3] === undefined || Number(set[3]) > 0)) { ops.push({ kind: 'set', code: set[1], qty: Number(set[2]), price: set[3] === undefined ? null : Number(set[3]) }); continue; }
     const m = /^(add|remove|delete|del)\s+([A-Za-z0-9][\w.-]*?)\s*(?:[=x*:]\s*|\s+)(\d+(?:\.\d+)?)\s*(?:m|mtr|mtrs|meters?|metres?|rolls?|pcs?|pieces?)?\s*(?:[/@]\s*(\d+(?:\.\d+)?)\s*(?:aed|dhs?)?)?$/i.exec(line);
     if (!m || !(Number(m[3]) > 0)) { bad.push(line); continue; }
     ops.push({ kind: m[1].toLowerCase() === 'add' ? 'add' : 'remove', code: m[2], qty: Number(m[3]), price: m[4] === undefined ? null : Number(m[4]) });

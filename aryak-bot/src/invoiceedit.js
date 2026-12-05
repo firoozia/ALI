@@ -2,6 +2,8 @@
 //   edit invoice 10003
 //   add <code> <m>         (a code not on the invoice: a NEW line at the system price, or the price given: add <code>=<m>m /<price>aed; a code on it: its quantity grows, its rate stays)
 //   remove <code> <m>        (the quantity shrinks; at 0 the line is deleted; «remove <code>» alone takes the whole line)
+//   price <code> <price>aed  (a line on the invoice gets a new rate, its metres kept)
+//   <code> <m> [<price>aed]  (no verb: the line on the invoice becomes these metres, and this rate when given)
 // Nothing is applied until the WHOLE request is valid (a code that is not on the invoice, a removal larger than the quantity: that line is refused with the reason and nothing is applied).
 // Everything else on the invoice (customer, date, number, notes, memo, form style, tax settings, every other field) stays: a SPARSE update with the current SyncToken, and the invoice is read
 // again just before the apply: if it changed since the preview, the edit is refused. The result is the updated invoice PDF with its caption, as after a create.
@@ -54,8 +56,18 @@ export function planEdit({ inv, items, taxRate = null, ops }) {
   const subtotalOf = () => r2(salesLines().reduce((s, l) => s + Number(l.Amount || 0), 0) + lines.filter((l) => l.DetailType === 'DiscountLineDetail' || l.DetailType === 'DiscountLine').reduce((s, l) => s - Math.abs(Number(l.Amount || 0)), 0));
   const subtotalBefore = subtotalOf();
   for (const op of ops) {
-    const head = `${op.kind === 'add' ? 'Add' : 'Remove'} ${op.code}`;
+    const head = `${{ add: 'Add', remove: 'Remove', price: 'Price', set: 'Set' }[op.kind] || op.kind} ${op.code}`;
     const have = onInvoice(op.code);
+    if (op.kind === 'price' || op.kind === 'set') { // change a line in place: its place on the invoice, its item and its description stay
+      if (!have.length) { problems.push(`${head}: that code is not on the invoice${op.kind === 'set' ? `; for a new line write: add ${op.code} ${qty(op.qty)}m` : ''}.`); continue; }
+      if (have.length > 1) { problems.push(`${head}: the code is on ${have.length} lines of the invoice; change it in QuickBooks.`); continue; }
+      const line = have[0]; const d = line.SalesItemLineDetail; const current = Number(d.Qty) || 0; const rate = Number(d.UnitPrice) || 0;
+      const q = op.qty === null ? current : op.qty; const p = op.price === null ? rate : op.price;
+      if (Math.abs(q - current) < 1e-9 && Math.abs(p - rate) < 0.005) { problems.push(`${head}: the invoice already has ${qty(current)} m × ${money(rate)}; nothing to change.`); continue; }
+      const was = r2(current * rate); d.Qty = q; d.UnitPrice = p; line.Amount = r2(q * p); const diff = r2(line.Amount - was);
+      rows.push({ sign: '✏️', text: `${head}: ${qty(current)} m × ${money(rate)} → ${qty(q)} m × ${money(p)} = *${money(line.Amount)}* (${diff >= 0 ? '+' : ''}${money(diff)})` });
+      continue;
+    }
     if (op.kind === 'remove') {
       if (!have.length) { problems.push(`${head}: that code is not on the invoice.`); continue; }
       const line = have[0]; const d = line.SalesItemLineDetail; const current = Number(d.Qty) || 0; const rate = Number(d.UnitPrice) || 0;
@@ -72,7 +84,7 @@ export function planEdit({ inv, items, taxRate = null, ops }) {
     if (have.length) {
       const line = have[0]; const d = line.SalesItemLineDetail; const current = Number(d.Qty) || 0; const rate = Number(d.UnitPrice) || 0;
       d.Qty = r2(current + op.qty); line.Amount = r2(d.Qty * rate);
-      const priceNote = op.price !== null && Math.abs(op.price - rate) > 0.005 ? ' — the line keeps its rate ' + money(rate) + ', the price you gave (' + money(op.price) + ') is not used' : '';
+      const priceNote = op.price !== null && Math.abs(op.price - rate) > 0.005 ? ' — the line keeps its rate ' + money(rate) + ', the price you gave (' + money(op.price) + ') is not used (a new rate: price ' + op.code + ' ' + money(op.price) + 'aed)' : '';
       rows.push({ sign: '🟢', text: head + ': ' + qty(current) + ' m → ' + qty(d.Qty) + ' m (+' + qty(op.qty) + ' m × ' + money(rate) + ' = *' + money(op.qty * rate) + '*)' + priceNote });
       continue;
     }
@@ -111,8 +123,8 @@ export class InvoiceEdits {
   /** A request «edit invoice N» + lines -> a PREVIEW (never applied here). Returns the text for the chat. */
   async request({ number, ops, bad = [], requester, origin = null }) {
     const blocked = this.invoices.guard(); if (blocked) return blocked;
-    if (!ops.length && !bad.length) return 'Edit invoice: write the changes one per line after "edit invoice <number>", for example: add <code> <metres>m / remove <code> <metres>m';
-    if (bad.length) return `I could not read these lines, so nothing was prepared:\n${bad.map((b) => `- ${b}`).join('\n')}\nUse: add <code> <metres>m, add <code>=<metres>m /<price>aed, remove <code> <metres>m, remove <code>`;
+    if (!ops.length && !bad.length) return 'Edit invoice: write the changes one per line after "edit invoice <number>", for example: add <code> <metres>m / remove <code> <metres>m / price <code> <price>aed';
+    if (bad.length) return `I could not read these lines, so nothing was prepared:\n${bad.map((b) => `- ${b}`).join('\n')}\nUse: add <code> <metres>m, add <code>=<metres>m /<price>aed, remove <code> <metres>m, remove <code>, price <code> <price>aed (a new rate for a line on the invoice)`;
     const inv = await this.findInvoice(number);
     if (!inv) return `No invoice numbered ${number} (inv-${number}) was found in QuickBooks.`;
     if (inv.ambiguous) return `${inv.ambiguous} invoices carry the number ${number}; nothing was prepared.`;
