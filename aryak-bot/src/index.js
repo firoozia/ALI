@@ -90,6 +90,7 @@ import { stockDiff, stockDiffFile } from './stockdiff.js';
 import { CutAliases, proposeAliases, sameBrand } from './cutaliases.js';
 import { SheetNameStore, applyCells, backupName, cellsOf, findQboName, overrideFor, planSheetNames, sheetCall, sheetPreviewText, sheetProblem } from './sheetnames.js';
 import { unbilled, unbilledText } from './unbilled.js';
+import { colleagueYesNote } from './colleagueyes.js';
 import { clearedReply, rowOfCredit, readMoneyShape, hasAmount, whatForText } from './moneyshape.js';
 import { PaymentDups, cleanPaymentEvents, groupPaymentNotices, migrateOldPayments, paymentsText, sharedPaymentList } from './payments.js';
 import { AvailabilityDrafts, draftText, managerText, parseAvailabilityAsk, stateOf } from './availdraft.js';
@@ -1875,6 +1876,7 @@ async function simulatedPost({ raw, text, where, role, reply }) {
  * A statement in an INTERNAL group. The owner or an authorized person (۱) asks for it by her name or by quoting her; the PDF comes back in that group.
  * A numbered choice is kept for the person who asked. A colleague who is neither gets one Persian line. true = the message was taken.
  */
+const toldYes = new Set(); // the invoices whose requester was already told that only the owner's yes makes them
 async function groupStatementTurn({ raw, chatId, text, ctx, owner, authorized, canInvoice = false, person = '', where, role, test = false }) {
   const may = owner || authorized;
   const by = personOf(raw);
@@ -1918,6 +1920,12 @@ async function groupStatementTurn({ raw, chatId, text, ctx, owner, authorized, c
         return true;
       }
     }
+  }
+  // a colleague's own «Yes» to the invoice he asked for (live 05/12: Muzffar wrote «Yes» twice under #Q119 and heard nothing): only the owner's yes makes it,
+  // so he is told that once per invoice; nothing is decided
+  if (!owner && canInvoice && !addressedIn(text, ctx, !test)) {
+    const mine = colleagueYesNote(text, quotedTextOf(ctx), qboInvoices.openIds().map((id) => Object.values(qboInvoices.store.d.previews).find((x) => x.id === id)).filter((p) => p && p.requester === asker).map((p) => p.id), toldYes);
+    if (mine) { trace(where, role, `a colleague's yes to ${mine.id}: told that only the owner approves`); await sayIn(raw, chatId, where, mine.text); return true; }
   }
   if (!addressedIn(text, ctx, !test)) return false; // an internal group: only a message that starts with her name (the test group keeps the old rule)
   const quoted = quotedTextOf(ctx);
