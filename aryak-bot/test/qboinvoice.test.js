@@ -338,7 +338,8 @@ test('an authorized person\'s statement goes to that private chat only; the test
 
 test('the wiring: the owner\'s yes is taken only in his own chat; the guard knows the authorized chats; the invoice commands are owner-only', () => {
   const index = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'index.js'), 'utf8').replace(/\r\n/g, '\n');
-  assert.equal((index.match(/qboInvoices\.decide\(/g) || []).length, 1); // one caller, in the owner's command function
+  assert.equal((index.match(/qboInvoices\.decide\(/g) || []).length, 2); // the owner's command, and a colleague's own previews with the approve permission (the owner, 05/12)
+  assert.match(index.slice(index.indexOf('async function colleagueDecides'), index.indexOf('const toldYes')), /qboInvoices\.decide\(\{ verb: dec\.type, id, decidedIn: chatId, approver: person \}\)/);
   const block = index.slice(index.indexOf("The owner's invoice commands (his own chat, owner only)"), index.indexOf('"وضعیت سفارش‌ها" (his own chat'));
   assert.ok(block.includes('!group && isSelf') && block.includes('isOwnerCommand(') && block.includes('qboInvoiceCommand('));
   assert.match(index, /known: \{ has: \(j\) => staffChats\.has\(j\) \|\| qboChats\.has\(j\) \}/);
@@ -1406,7 +1407,7 @@ test('simulation: the yes of a preview made in the TEST group writes nothing to 
 
 test('simulation: wiring — a preview made in the test group is flagged, its cross-check reads the TEST tracker, the other groups are simulated by a prefix and stored as test data only', () => {
   const index = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'index.js'), 'utf8');
-  assert.match(index, /canInvoice: invoicePerson, person: invoiceNumber, where, role, test: !!group\?\.test \}/);
+  assert.match(index, /canInvoice: invoicePerson, canApprove: approvePerson, person: invoiceNumber, where, role, test: !!group\?\.test \}/);
   assert.match(index, /quotedText: quoted, origin: \{ jid: chatId \}, test \}\)/);
   assert.match(index, /crossCheck\(trackerOf\(!!opts\.test\), customer, lines/); // the test data, not the real tracker
   const at = index.indexOf('async function simulatedPost');
@@ -1448,4 +1449,14 @@ test('a code on one line and its quantity on the next are one item (live 05/12: 
   assert.deepEqual(parseEnglishInvoice('Atossa Invoice al masar \n229 \n130 m'), { customer: 'al masar', lines: ['229 130'] });
   assert.deepEqual(parseEnglishInvoice('Atossa invoice zeta\n229\n130 m\n215 = 20'), { customer: 'zeta', lines: ['229 130', '215 20'] });
   assert.deepEqual(readEnglishInvoice('Atossa invoice zeta\n229\n215').unread.map((u) => u.text), ['229', '215'], 'two codes and no quantity: said, never guessed');
+});
+
+test('a colleague decides only the preview he asked for, and the log names him as the approver (the owner, 05/12)', async () => {
+  const t = mk();
+  await t.inv.request({ text: REQ, requester: '971501112222' });
+  assert.match((await t.inv.decide({ verb: 'yes', id: 'Q1', approver: '971509999999' })).join('\n'), /not asked by you/);
+  assert.equal(t.m.posts.length, 0, 'nothing made by somebody else');
+  await t.inv.decide({ verb: 'yes', id: 'Q1', approver: '971501112222' });
+  assert.equal(t.m.posts.length, 1);
+  assert.match(t.inv.auditText(5), /971501112222/);
 });

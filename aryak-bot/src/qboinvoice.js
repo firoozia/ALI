@@ -56,8 +56,8 @@ export function englishCommand(text) {
   if ((m = /^cost\s+(today|week)$/i.exec(t))) return `هزینه ${m[1].toLowerCase() === 'week' ? 'هفته' : 'امروز'}`;
   if (/^tax codes$/i.test(t)) return 'کدهای مالیات';
   if (/^persian names$/i.test(t)) return 'نام‌های فارسی';
-  if ((m = /^(grant|revoke)\s+(invoices?|statements?)\s+(\+?[\d\s-]{7,20})$/i.exec(t))) {
-    const word = /^invoice/i.test(m[2]) ? 'فاکتور' : 'صورت‌حساب';
+  if ((m = /^(grant|revoke)\s+(invoices?|statements?|approve|approvals?)\s+(\+?[\d\s-]{7,20})$/i.exec(t))) {
+    const word = /^invoice/i.test(m[2]) ? 'فاکتور' : /^approv/i.test(m[2]) ? 'تأیید فاکتور' : 'صورت‌حساب';
     return `${m[1].toLowerCase() === 'revoke' ? 'لغو ' : ''}مجوز ${word} ${m[3]}`;
   }
   if ((m = /^(?:set\s+)?(?:mark|letter)\s+(\+?[\d\s-]{7,20}?)\s+([A-Za-z]{1,3})$/i.exec(t))) return `حرف ${m[1].trim()} ${m[2]}`;
@@ -632,6 +632,8 @@ export function totals(lines, ratePct) {
 export const PERMISSIONS = {
   invoice: { words: 'فاکتور|invoice', label: 'فاکتور' },
   statement: { words: String.raw`صورت\s*حساب|صورت‌حساب|استیتمنت|استیت‌منت|statement`, label: 'صورت‌حساب' },
+  // his own yes makes the invoices (and edits) HE asked for, without the owner's (the owner, 05/12: «he still has no access»); the memo carries his letter
+  approve: { words: String.raw`تایید\s*فاکتور|تأیید\s*فاکتور|approve`, label: 'تأیید فاکتور' },
 };
 
 // ---------------------------------------------------------------------------------------------------------------- the stores
@@ -1331,16 +1333,17 @@ export class QboInvoiceDesk {
   }
 
   /** The owner's answer in his own chat. Returns the lines to tell him. */
-  async decide({ verb, id, decidedIn = '' }) {
+  async decide({ verb, id, decidedIn = '', approver = 'owner' }) {
     const p = this.store.get(id);
     if (!p) return [`پیش‌نمایش ${id} پیدا نشد.`];
+    if (approver !== 'owner' && p.requester !== approver) return [`#${id} was not asked by you; only the owner decides it.`]; // a colleague decides only his own
     if (verb === 'no') {
       if (p.status === 'created') return [`فاکتور ${p.id} پیش‌تر ساخته شده است (شمارهٔ ${p.qbo?.docNumber}). لغو آن از اینجا ممکن نیست.`];
-      p.status = 'cancelled'; this.store.save(); this.audit.add({ event: 'cancel', previewId: p.id, approver: 'owner' });
+      p.status = 'cancelled'; this.store.save(); this.audit.add({ event: 'cancel', previewId: p.id, approver });
       return [`پیش‌نمایش ${p.id} لغو شد. چیزی ساخته نشد.`];
     }
     if (p.status === 'created') return [`فاکتور ${p.id} پیش‌تر ساخته شده است: شمارهٔ ${p.qbo.docNumber}، جمع ${money(p.qbo.total)}. دوباره ساخته نشد.`];
-    if (p.status === 'cancelled') return [`پیش‌نمایش ${p.id} لغو شده بود.`];
+    p.approver = approver; if (p.status === 'cancelled') return [`پیش‌نمایش ${p.id} لغو شده بود.`];
     if (p.status === 'expired' || this.now() - p.at > EXPIRY_MS) {
       if (p.status !== 'expired') { p.status = 'expired'; this.store.save(); this.audit.add({ event: 'expire', previewId: p.id }); }
       return [`پیش‌نمایش ${p.id} بیش از ۲۴ ساعت پیش است و منقضی شد. دوباره درخواست کنید.`];
@@ -1380,7 +1383,7 @@ export class QboInvoiceDesk {
       }
     } catch (e) {
       p.status = 'pending'; this.inflight.delete(p.id); if (e.status >= 400 && e.status < 500) { p.docNumber = ''; p.attempted = false; } this.store.save(); // a refusal of the number is not repeated; a lost answer keeps it (same request, same invoice)
-      this.audit.add({ event: 'failed', previewId: p.id, approver: 'owner', status: e.status || 0, fault: e.fault || null });
+      this.audit.add({ event: 'failed', previewId: p.id, approver: p.approver || 'owner', status: e.status || 0, fault: e.fault || null });
       this.log(`QuickBooks invoice create failed: ${e.name} ${e.status || ''} ${JSON.stringify(e.fault || {})}`);
       return [`ساخت فاکتور نشد: ${e.message}. پیش‌نمایش می‌ماند؛ همان «بله #${p.id}» دوباره امن است (دو فاکتور ساخته نمی‌شود).`];
     }
@@ -1390,7 +1393,7 @@ export class QboInvoiceDesk {
     try { const refs = p.lines.flatMap((l) => l.cut?.refs || []); if (refs.length && this.markCuts) this.markCuts(refs, created.DocNumber || p.docNumber || ''); } catch (e) { this.log(`cuts could not be marked: ${e.message}`); }
     p.qbo = { id: String(created.Id), docNumber: created.DocNumber || '', total: fils(created.TotalAmt) };
     this.store.save();
-    this.audit.add({ event: 'create', requester: p.requester, approver: 'owner', previewId: p.id, qboId: p.qbo.id, docNumber: p.qbo.docNumber, total: p.qbo.total });
+    this.audit.add({ event: 'create', requester: p.requester, approver: p.approver || 'owner', previewId: p.id, qboId: p.qbo.id, docNumber: p.qbo.docNumber, total: p.qbo.total });
     if (dropped.length) this.audit.add({ event: 'created-lean', previewId: p.id, dropped });
     const okParts = isEnglishOut() ? [`*Invoice* ${p.qbo.docNumber || '(no number)'} — *${p.customer.name}* — *${money(p.qbo.total)}${p.currency ? ` ${p.currency}` : ''}*`] : [`فاکتور ${p.id} در کوییک‌بوکس ساخته شد: شمارهٔ ${p.qbo.docNumber || '(بی‌شماره)'}، جمع ${money(p.qbo.total)}${p.currency ? ` ${p.currency}` : ''}.`];
     const out = []; // the PDF with its caption is the result; the text line below is only for the case that no PDF could be sent

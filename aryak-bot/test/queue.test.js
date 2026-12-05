@@ -59,5 +59,6 @@ test('the wiring: every kind of waiting item is listed and cancelled through the
   assert.match(index, /case 'cancel_all': case 'queue_list': return \[await queueCommand\('owner', ic\.type\)\];/);
   assert.match(index, /await sock\.sendMessage\(chatId, \{ text: await queueCommand\(person, q\.type\) \}\); return true; \} \} \/\/ his own waiting items only/);
   assert.match(index, /OWNER_CHAT_COMMANDS = new Set\(\['unbilled', 'payments', 'backfill', 'read_photos', 'expense_delete', 'cancel_all', 'queue_list'/); // in a group: «use your own chat»
-  assert.equal((index.match(/qboInvoices\.decide\(/g) || []).length, 1); // still one caller of the owner's yes
+  assert.equal((index.match(/qboInvoices\.decide\(/g) || []).length, 2); // the owner's command, and a colleague's own previews with the approve permission (the owner, 05/12)
+  assert.match(index.slice(index.indexOf('async function colleagueDecides'), index.indexOf('const toldYes')), /qboInvoices\.decide\(\{ verb: dec\.type, id, decidedIn: chatId, approver: person \}\)/);
 });

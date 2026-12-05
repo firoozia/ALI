@@ -204,7 +204,7 @@ test('«مجوز <چیز> <شماره>»: every permission is its own word (stat
   assert.deepEqual(parseInvoiceCommand('لغو مجوز صورت‌حساب 971528493119'), { type: 'auth_remove', number: '971528493119', perm: 'statement' });
   assert.deepEqual(parseInvoiceCommand('لغو مجوز فاکتور 971528493119'), { type: 'auth_remove', number: '971528493119', perm: 'invoice' });
   assert.deepEqual(parseInvoiceCommand('مجوزها'), { type: 'auth_list' });
-  assert.deepEqual(Object.keys(PERMISSIONS), ['invoice', 'statement']); // a new permission is one more row here
+  assert.deepEqual(Object.keys(PERMISSIONS), ['invoice', 'statement', 'approve']); // a new permission is one more row here
 });
 
 test('the store: separate grants; the old file (no grants = both, scope statement = statements) is converted so nobody gains or loses', () => {
@@ -245,7 +245,7 @@ test('wiring: an invoice request in an internal group needs the owner or the inv
   assert.match(turn, /if \(!\(owner \|\| canInvoice\)\) \{[\s\S]*?'برای درخواست فاکتور مجوز ندارید\.'/);
   assert.match(turn, /qboInvoices\.request\(\{ text: eff, requester: asker, quotedText: quoted, origin: \{ jid: chatId \}, test \}\)/);
   assert.match(turn, /await sayIn\(raw, chatId, where, r\.owner \|\| r\.requester\)/); // posted in the group, Persian
-  assert.match(src, /canInvoice: invoicePerson, person: invoiceNumber, where, role/); assert.match(src, /canInvoice: qboAuth\.has\(who, 'invoice', lids\(info\.lidToPhone\)\), where, role: 'authorized'/);
+  assert.match(src, /canInvoice: invoicePerson, canApprove: approvePerson, person: invoiceNumber, where, role/); assert.match(src, /canInvoice: qboAuth\.has\(who, 'invoice', lids\(info\.lidToPhone\)\), where, role: 'authorized'/);
 });
 
 test('wiring: what she says in a group or to a colleague about statements and invoices stays in Persian (the outgoing hook would turn Persian into English)', () => {
@@ -342,4 +342,11 @@ test('the owner sets the letter of a colleague: «حرف 0581234567 M», «mark 
   assert.equal(parseInvoiceCommand('حرف 0581234567 MMMM'), null);
   const index = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'index.js'), 'utf8');
   assert.match(index, /case 'auth_mark': \{\n\s*const n = qboAuth\.setMark\(ic\.number, ic\.mark\);/);
+});
+
+test('«مجوز تایید فاکتور <number>» and «grant approve <number>» give the approve permission', () => {
+  assert.deepEqual(parseInvoiceCommand('مجوز تایید فاکتور 0581234567'), { type: 'auth_add', number: '0581234567', perm: 'approve' });
+  assert.deepEqual(parseInvoiceCommand('لغو مجوز تأیید فاکتور 0581234567'), { type: 'auth_remove', number: '0581234567', perm: 'approve' });
+  assert.deepEqual(parseInvoiceCommand('grant approve 971581234567'), { type: 'auth_add', number: '971581234567', perm: 'approve' });
+  assert.equal(parseInvoiceCommand('مجوز فاکتور 0581234567').perm, 'invoice', 'the request permission is still its own');
 });

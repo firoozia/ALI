@@ -134,12 +134,13 @@ export class InvoiceEdits {
   }
 
   /** The owner's yes or no. */
-  async decide({ verb, id, decidedIn = '' }) {
+  async decide({ verb, id, decidedIn = '', approver = 'owner' }) {
     const p = this.store.get(id);
     if (!p) return [`The edit ${id} was not found.`];
+    if (approver !== 'owner' && p.requester !== approver) return [`${id} was not asked by you; only the owner decides it.`];
     if (verb === 'no') {
       if (p.status === 'applied') return [`${id} was already applied to ${p.docNumber}; it cannot be cancelled from here.`];
-      p.status = 'cancelled'; this.store.save(); this.invoices.audit.add({ event: 'edit-cancel', previewId: p.id, approver: 'owner' });
+      p.status = 'cancelled'; this.store.save(); this.invoices.audit.add({ event: 'edit-cancel', previewId: p.id, approver });
       return [`The edit ${p.id} of ${p.docNumber} was cancelled. Nothing changed.`];
     }
     if (p.status === 'applied') return [`The edit ${p.id} was already applied to ${p.docNumber}. It was not applied again.`];
@@ -164,7 +165,7 @@ export class InvoiceEdits {
       const done = result?.Invoice;
       p.status = 'applied'; this.store.save();
       const total = Number(done?.TotalAmt);
-      this.invoices.audit.add({ event: 'edit', requester: p.requester, approver: 'owner', previewId: p.id, qboId: p.invoiceId, docNumber: p.docNumber, before: p.before, after: total });
+      this.invoices.audit.add({ event: 'edit', requester: p.requester, approver, previewId: p.id, qboId: p.invoiceId, docNumber: p.docNumber, before: p.before, after: total });
       const out = [];
       if (Number.isFinite(total) && Math.abs(total - p.after) > 0.01) out.push(`⚠ The total in QuickBooks is ${money(total)} but the preview said ${money(p.after)}; check ${p.docNumber} in QuickBooks.`);
       let posted = 0;

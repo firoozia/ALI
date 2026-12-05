@@ -1565,6 +1565,7 @@ async function authorizedFlow({ chatId, text, canInvoice = false, canStatement =
       }
     }
   }
+  if (person && canInvoice && qboAuth.has({ sender: `${person}@s.whatsapp.net` }, 'approve') && await colleagueDecides({ text, quoted: '', person, chatId, say: (t) => sock.sendMessage(chatId, persianText(t)) })) { qboChats.add(chatId); return true; }
   const ic = parseInvoiceCommand(text);
   const qc = ic ? null : parseQboCommand(text);
   const isRequest = ic?.type === 'request' || ic?.type === 'request_partial';
@@ -1876,8 +1877,28 @@ async function simulatedPost({ raw, text, where, role, reply }) {
  * A statement in an INTERNAL group. The owner or an authorized person (۱) asks for it by her name or by quoting her; the PDF comes back in that group.
  * A numbered choice is kept for the person who asked. A colleague who is neither gets one Persian line. true = the message was taken.
  */
+/**
+ * A colleague with the approve permission says yes or no to an invoice or an edit HE asked for («Yes #Q120», «Yes» when only one of his waits): the same
+ * decision as the owner's, his number as the approver; the owner gets the PDF and one line. Another person's preview is never his to decide. false = not his yes/no.
+ */
+async function colleagueDecides({ text, quoted, person, chatId, say }) {
+  const dec = parseInvoiceCommand(text);
+  if (!dec || (dec.type !== 'yes' && dec.type !== 'no')) return false;
+  const mineQ = qboInvoices.openIds().filter((id) => Object.values(qboInvoices.store.d.previews).find((p) => p.id === id)?.requester === person);
+  const mineW = invoiceEdits.store.openIds().filter((id) => invoiceEdits.store.get(id)?.requester === person);
+  const mine = [...mineQ, ...mineW];
+  const q = /#\s*([QW]\d+)/i.exec(String(quoted || ''));
+  const id = dec.id ? String(dec.id).toUpperCase() : q ? q[1].toUpperCase() : (mine.length === 1 ? mine[0] : '');
+  if (!id) { if (mine.length > 1) { await say(`${mine.length} of your invoices are waiting: ${mine.map((x) => `#${x}`).join(', ')}. Nothing was done. Reply with the full code, for example: ${dec.type} #${mine[0]}`); return true; } return false; }
+  if (!mine.includes(id)) return false; // not his: the owner's rules as before
+  const blocked = qboInvoices.guard(); if (blocked) { await say(blocked); return true; }
+  const out = id.startsWith('W') ? await invoiceEdits.decide({ verb: dec.type, id, decidedIn: chatId, approver: person }) : await qboInvoices.decide({ verb: dec.type, id, decidedIn: chatId, approver: person });
+  for (const part of out) await say(part);
+  try { await sock.sendMessage(ownIds()[0], { text: `🤖 #${id}: ${dec.type === 'yes' ? 'approved' : 'cancelled'} by ${person}${qboAuth.markOf(person) ? ` (${qboAuth.markOf(person)})` : ''}.` }); } catch { /* the PDF copy still reaches him */ }
+  return true;
+}
 const toldYes = new Set(); // the invoices whose requester was already told that only the owner's yes makes them
-async function groupStatementTurn({ raw, chatId, text, ctx, owner, authorized, canInvoice = false, person = '', where, role, test = false }) {
+async function groupStatementTurn({ raw, chatId, text, ctx, owner, authorized, canInvoice = false, canApprove = false, person = '', where, role, test = false }) {
   const may = owner || authorized;
   const by = personOf(raw);
   const asker = owner ? 'owner' : (person || by); // the authorized number, not the sender's lid: the letter in the invoice memo is found by it
@@ -1923,6 +1944,7 @@ async function groupStatementTurn({ raw, chatId, text, ctx, owner, authorized, c
   }
   // a colleague's own «Yes» to the invoice he asked for (live 05/12: Muzffar wrote «Yes» twice under #Q119 and heard nothing): only the owner's yes makes it,
   // so he is told that once per invoice; nothing is decided
+  if (!owner && canApprove && person && await colleagueDecides({ text, quoted: quotedTextOf(ctx), person, chatId, say: (t) => sayIn(raw, chatId, where, t) })) { trace(where, role, 'a colleague with the approve permission decided his own invoice'); return true; }
   if (!owner && canInvoice && !addressedIn(text, ctx, !test)) {
     const mine = colleagueYesNote(text, quotedTextOf(ctx), qboInvoices.openIds().map((id) => Object.values(qboInvoices.store.d.previews).find((x) => x.id === id)).filter((p) => p && p.requester === asker).map((p) => p.id), toldYes);
     if (mine) { trace(where, role, `a colleague's yes to ${mine.id}: told that only the owner approves`); await sayIn(raw, chatId, where, mine.text); return true; }
@@ -2584,6 +2606,7 @@ async function handleStaffChat(raw, chatId, group, place = {}) {
   let ownerPerson = !!raw.key.fromMe; // typed on the account's own phone counts as the owner
   let authorizedPerson = false; // a person the owner authorized for statements (in a group)
   let invoiceNumber = ''; // his authorized number
+  let approvePerson = false; // his own yes makes the invoices he asked for (the owner, 05/12)
   let invoicePerson = false; // a person the owner authorized for invoice requests (in a group)
   let requesterGrants = []; // what the owner allowed THIS sender (statement, invoice …); the owner and the account itself may everything
   if (!raw.key.fromMe) {
@@ -2602,6 +2625,7 @@ async function handleStaffChat(raw, chatId, group, place = {}) {
     authorizedPerson = !!(group && qboAuth.has(who, 'statement', lids(info.lidToPhone)));
     invoicePerson = !!(group && qboAuth.has(who, 'invoice', lids(info.lidToPhone)));
     invoiceNumber = invoicePerson ? qboAuth.whoIs(who, lids(info.lidToPhone)).number : '';
+    approvePerson = !!(invoicePerson && qboAuth.has(who, 'approve', lids(info.lidToPhone)));
     if (!staff) { trace(where, 'not-staff', group ? 'left to the customer flow' : 'ignored: private chat from a number that is not staff'); return false; }
     admin = staffChecker(config.adminNumbers, lids(info.lidToPhone))(who) === true;
     ownerPerson = staffChecker(config.ownerNumbers, lids(info.lidToPhone))(who) === true;
@@ -2797,7 +2821,7 @@ ${t.authorizeUrl()}`);
   if (group?.test && ownerPerson && text && !audio && !image && (await simulatedPost({ raw, text, where, role, reply }))) return true;
   if (group?.test && ownerPerson && persona === 'customer' && text && !audio && !image) { await reply(await simulateCustomerText({ raw, text })); return true; }
   // A statement asked for in an internal group (the owner or an authorized person): answered in that group.
-  if (group && text && !audio && !image && (await groupStatementTurn({ raw, chatId, text, ctx: (content.extendedTextMessage || {}).contextInfo || {}, owner: ownerPerson, authorized: authorizedPerson, canInvoice: invoicePerson, person: invoiceNumber, where, role, test: !!group?.test }))) return true;
+  if (group && text && !audio && !image && (await groupStatementTurn({ raw, chatId, text, ctx: (content.extendedTextMessage || {}).contextInfo || {}, owner: ownerPerson, authorized: authorizedPerson, canInvoice: invoicePerson, canApprove: approvePerson, person: invoiceNumber, where, role, test: !!group?.test }))) return true;
   // A numbered question just asked waits for its answer: «1», «۱», «یک», «اولی», «شماره یک درست است» or the name itself. Nothing else may take this message.
   const pending = text && !audio && !image ? choiceDesk.get(`pc:${chatId}`) : null;
   if (pending && (!pending.by || (!group && pending.by === personOf(raw)))) {
