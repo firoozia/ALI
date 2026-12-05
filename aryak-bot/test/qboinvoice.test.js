@@ -206,7 +206,7 @@ test('only the owner\'s yes creates: the invoice body, the request id, the read-
   const { body, requestId, minor } = t.m.posts[0];
   assert.match(requestId, /^atossa-Q1-[0-9a-f]{10}$/);
   assert.equal(minor, '75');
-  assert.deepEqual([body.CustomerRef.value, body.TxnDate, body.GlobalTaxCalculation, body.PrivateNote], ['58', '2026-11-08', 'TaxExcluded', 'Atossa Q1']);
+  assert.deepEqual([body.CustomerRef.value, body.TxnDate, body.GlobalTaxCalculation, body.PrivateNote], ['58', '2026-11-08', 'TaxExcluded', 'Atossa Q1 M'], 'a colleague asked: M after the number (the owner, 05/12)');
   assert.deepEqual(body.Line.map((l) => [l.DetailType, l.Amount, l.SalesItemLineDetail.ItemRef.value, l.SalesItemLineDetail.Qty, l.SalesItemLineDetail.UnitPrice, l.SalesItemLineDetail.TaxCodeRef.value]), [['SalesItemLineDetail', 25, '1', 10, 2.5, '11'], ['SalesItemLineDetail', 3.3, '2', 3, 1.1, '11']]);
   assert.ok(out === '' && !out.includes('نمی‌خواند')); assert.ok(t.sent.some((x) => /2001/.test(x.caption || '') && /29\.72 AED/.test(x.caption || ''))); // only the PDF with its caption
   assert.deepEqual(t.sent.map((s) => s.jid).sort(), [OWNER_JID, 'test@g.us'].sort()); // his chat and the test group, never a customer group

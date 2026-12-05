@@ -1427,7 +1427,7 @@ export class QboInvoiceDesk {
       ...(p.docNumber ? { DocNumber: p.docNumber } : {}),
       TxnDate: this.today(),
       GlobalTaxCalculation: 'TaxExcluded',
-      PrivateNote: `Atossa ${p.id}`,
+      PrivateNote: `Atossa ${p.id}${p.requester && p.requester !== 'owner' ? ' M' : ''}`, // «M»: a colleague asked for it, not the owner (the owner, 05/12)
       ...(memo ? { CustomerMemo: { value: memo } } : {}),
       ...(terms ? { SalesTermRef: { value: terms } } : {}),
       ...(defaults.template ? { TemplateRef: { value: defaults.template } } : {}),
