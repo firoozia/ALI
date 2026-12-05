@@ -24,7 +24,7 @@ test('a grey-based solid is told its grey undertone; a wood or a coloured film i
 
 test('the photo goes to Gemini in black and white, and the prompt says why; the hand touches the film, never glass', async () => {
   const p = geminiPhotoTemplate({ room: 'walk-in closet', films });
-  assert.match(p, /Image 4 gives only ideas and is never shown itself\. Take no colour from it: it is black and white on purpose, and every front, door, drawer and panel of the room is repainted in Images 1 to 3, none keeps the look of Image 4\./);
+  assert.match(p, /Image 4 gives only ideas and is never shown itself\. Take no colour from it \(it is black and white on purpose\): every front is repainted in Images 1 to 3\./);
   assert.match(p, /never behind glass or inside a lit display bay/);
   assert.match(p, /a designer's hand touching the film itself on each matte front, never glass/);
   const brown = await sharp({ create: { width: 40, height: 30, channels: 3, background: { r: 120, g: 80, b: 40 } } }).jpeg().toBuffer();
@@ -54,4 +54,16 @@ test('«with 229, 112 and 1818»: the word before a code is not glued to it (05/
   const d = new SocialDesk({ client: { hasFb: false, hasIg: false }, store: new SocialStore(''), catalogDir: cat, cfg: {}, imager: { enabled: false }, write: async () => '' });
   assert.deepEqual(d.codesIn('The same walk-in closet again, with films 229, 112 and 1818.').map((x) => x.code), ['229', '112', '1818']);
   assert.deepEqual(d.codesIn('HZ803 and hz 803').map((x) => x.code), ['HZ803']);
+});
+
+test('every film is seen in the room first and its close view is one move into it (05/12: two close-ups showed panels the room did not have)', () => {
+  const p = geminiPhotoTemplate({ room: 'walk-in closet', films });
+  assert.match(p, /0:00-0:04 slow push-in on the whole dressed room, all 3 films clearly seen in place, each on its own surface, no text\./);
+  assert.match(p, /0:04-0:11 three close views, one per film: each one continuous move from the room view into that front, no cut: a front seen at 0:00, never a new panel;/);
+  assert.match(geminiPhotoTemplate({ room: 'kitchen', films: films.slice(0, 1) }), /the film clearly seen in place/);
+  const f = (where) => [{ code: '1818', where }];
+  for (const w of ['the island plinth base and the slim side panel of the dressing table', 'the two narrow flush door panels beside the glass bays', 'a thin strip above the doors', 'the toe-kick'])
+    assert.ok(ruleFaults({ films: f(w), want: 1 }).some((x) => /large front clearly seen/.test(x)), w);
+  for (const w of ['tall wardrobe doors on the right wall', 'the drawer fronts and curved end of the island', 'the tall wall panels framing the mirror', 'tall doors with slim handles'])
+    assert.ok(!ruleFaults({ films: f(w), want: 1 }).some((x) => /large front clearly seen/.test(x)), w);
 });
