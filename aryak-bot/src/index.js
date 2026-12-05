@@ -1512,8 +1512,15 @@ async function qboInvoiceCommand(ic, text, here = {}) {
       if (n) qboInvoices.audit.add({ event: 'authorize', approver: 'owner', reason: `${n} ${ic.perm}` });
       return [n ? `مجوز ${PERMISSIONS[ic.perm].label} برای ${n} ثبت شد.${ic.perm === 'invoice' ? ' هر فاکتورش منتظر «بله» شما می‌ماند. (صورت‌حساب مجوز جدا دارد.)' : ''}` : 'شماره درست نیست (۸ تا ۱۵ رقم با کد کشور).'];
     }
+    case 'auth_mark': {
+      const n = qboAuth.setMark(ic.number, ic.mark);
+      if (n === 'taken') return [`حرف ${ic.mark} مال کس دیگری است؛ حرف دیگری بنویسید.`];
+      if (!n) return ['این شماره مجوز فاکتور ندارد؛ اول بنویسید: مجوز فاکتور <شماره>'];
+      qboInvoices.audit.add({ event: 'mark', approver: 'owner', reason: `${n} ${ic.mark}` });
+      return [`از این به بعد، فاکتوری که ${n} بخواهد در یادداشتش بعد از شماره ${ic.mark} می‌گیرد.`];
+    }
     case 'auth_remove': { const ok = qboAuth.revoke(ic.number, ic.perm); if (ok) qboInvoices.audit.add({ event: 'deauthorize', approver: 'owner', reason: ic.perm }); return [ok ? `مجوز ${PERMISSIONS[ic.perm].label} برداشته شد.` : 'این شماره چنین مجوزی نداشت.']; }
-    case 'auth_list': return [qboAuth.list().length ? ['مجازها:', ...qboAuth.list().map((p) => `• ${p.number}: ${p.grants.map((g) => PERMISSIONS[g]?.label || g).join('، ')}`)].join('\n') : 'کسی مجوز ندارد. بنویسید: مجوز فاکتور <شماره با کد کشور> یا مجوز صورت‌حساب <شماره با کد کشور>'];
+    case 'auth_list': return [qboAuth.list().length ? ['مجازها:', ...qboAuth.list().map((p) => `• ${p.number}: ${p.grants.map((g) => PERMISSIONS[g]?.label || g).join('، ')}${p.mark ? ` (حرف ${p.mark})` : ''}`)].join('\n') : 'کسی مجوز ندارد. بنویسید: مجوز فاکتور <شماره با کد کشور> یا مجوز صورت‌حساب <شماره با کد کشور>'];
     default: return [];
   }
 }

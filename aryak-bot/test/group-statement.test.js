@@ -328,8 +328,18 @@ test('wiring: the manager decides his own statements in his private chat (a bare
 test('each authorized colleague has his own letter for the invoice memo, kept on disk', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'au-'));
   const a = new AuthStore(dir); a.grant('971500000001', 'invoice'); a.grant('971500000002', 'invoice');
-  assert.equal(a.setMark('971500000001', 'm'), true); assert.equal(a.setMark('971500000002', 'A'), true);
+  assert.equal(a.setMark('971500000001', 'm'), '971500000001'); assert.equal(a.setMark('0500000002', 'A'), '971500000002', 'typed as at home');
+  assert.equal(a.setMark('971500000002', 'M'), 'taken', 'one letter, one person');
   assert.equal(a.setMark('971500000003', 'B'), false, 'not authorized'); assert.equal(a.setMark('971500000002', 'A1'), false, 'letters only');
   const b = new AuthStore(dir);
   assert.deepEqual([b.markOf('971500000001'), b.markOf('+971 50 000 0002'), b.markOf('971500000009')], ['M', 'A', '']);
+});
+
+test('the owner sets the letter of a colleague: «حرف 0581234567 M», «mark 971581234567 m»', () => {
+  assert.deepEqual(parseInvoiceCommand('حرف 0581234567 M'), { type: 'auth_mark', number: '0581234567', mark: 'M' });
+  assert.deepEqual(parseInvoiceCommand('حرف فاکتور +971 58 123 4567 a'), { type: 'auth_mark', number: '971 58 123 4567', mark: 'A' });
+  assert.deepEqual(parseInvoiceCommand('mark 971581234567 m'), { type: 'auth_mark', number: '971581234567', mark: 'M' });
+  assert.equal(parseInvoiceCommand('حرف 0581234567 MMMM'), null);
+  const index = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'index.js'), 'utf8');
+  assert.match(index, /case 'auth_mark': \{\n\s*const n = qboAuth\.setMark\(ic\.number, ic\.mark\);/);
 });

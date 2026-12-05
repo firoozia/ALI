@@ -60,6 +60,7 @@ export function englishCommand(text) {
     const word = /^invoice/i.test(m[2]) ? 'فاکتور' : 'صورت‌حساب';
     return `${m[1].toLowerCase() === 'revoke' ? 'لغو ' : ''}مجوز ${word} ${m[3]}`;
   }
+  if ((m = /^(?:set\s+)?(?:mark|letter)\s+(\+?[\d\s-]{7,20}?)\s+([A-Za-z]{1,3})$/i.exec(t))) return `حرف ${m[1].trim()} ${m[2]}`;
   if ((m = /^persian name\s+(.+?)\s*=\s*(.+)$/i.exec(t))) return `نام فارسی ${m[1]} = ${m[2]}`;
   if ((m = /^customer\s+(\d+)(\s+#?\s*Q\s*\d+)?$/i.exec(t))) return `مشتری ${m[1]}${m[2] || ''}`;
   if ((m = /^line\s+(\d+)\s*=\s*(\d+)(\s+#?\s*Q\s*\d+)?$/i.exec(t))) return `سطر ${m[1]} = ${m[2]}${m[3] || ''}`;
@@ -168,6 +169,8 @@ function parseInvoiceCommandImpl(text) {
     if ((m = new RegExp(String.raw`^لغو\s+مجوز\s+(?:${def.words})\s+${NUM}$`, 'iu').exec(s))) return { type: 'auth_remove', number: m[1], perm };
     if ((m = new RegExp(String.raw`^مجوز\s+(?:${def.words})\s+${NUM}$`, 'iu').exec(s))) return { type: 'auth_add', number: m[1], perm };
   }
+  // «حرف 0581234567 M»: the letter written after the number in the memo of an invoice this colleague asks for (the owner, 05/12)
+  if ((m = new RegExp(String.raw`^حرف\s+(?:فاکتور\s+)?${NUM}\s+([A-Za-z]{1,3})$`, 'u').exec(s))) return { type: 'auth_mark', number: m[1].trim(), mark: m[2].toUpperCase() };
   { const dm = /^(dup|duplicate|separate)\s*#?\s*(D\d+)$/i.exec(s); if (dm) return { type: 'payment_dup', verb: dm[1].toLowerCase() === 'separate' ? 'separate' : 'dup', id: dm[2].toUpperCase() }; } // the owner's answer about a repeated payment
   { // the expenses and the money received, on request (owner only, read only)
     const rangeWord = (w) => { const dm = /^(\d{1,2})[/.-](\d{1,2})$/.exec(String(w)); if (dm) { const now = new Date(); let y = now.getUTCFullYear(); const iso = (yy) => yy + '-' + String(dm[2]).padStart(2, '0') + '-' + String(dm[1]).padStart(2, '0'); if (iso(y) > now.toISOString().slice(0, 10)) y -= 1; return 'date:' + iso(y); } return ({ today: 'today', امروز: 'today', yesterday: 'yesterday', دیروز: 'yesterday', week: 'week', هفته: 'week', month: 'month', ماه: 'month' })[String(w).toLowerCase()] || 'today'; };
@@ -668,7 +671,9 @@ export class AuthStore {
   list() { return this.d.people.map((p) => ({ number: p.number, grants: [...p.grants], ...(p.mark ? { mark: p.mark } : {}) })); }
   /** The letter written after the number in the memo of an invoice this person asked for (the owner, 05/12: «M», «A»); '' when none. */
   markOf(number) { const n = AuthStore.clean(number); const p = n && this.d.people.find((x) => x.number === n); return p?.mark || ''; }
-  setMark(number, mark) { const n = AuthStore.clean(number); const p = n && this.d.people.find((x) => x.number === n); const m = String(mark || '').trim().toUpperCase(); if (!p || !/^[A-Z]{1,3}$/.test(m)) return false; p.mark = m; this.save(); return true; }
+  /** The authorized person of this number, also as typed at home: «0581234567» is 971581234567. */
+  personOf(number) { const n = AuthStore.clean(number); if (!n) return null; const tail = n.replace(/^0+/, ''); return this.d.people.find((x) => x.number === n) || (tail.length === 9 ? this.d.people.find((x) => x.number.endsWith(tail)) : null) || null; }
+  setMark(number, mark) { const p = this.personOf(number); const m = String(mark || '').trim().toUpperCase(); if (!p || !/^[A-Z]{1,3}$/.test(m)) return false; if (this.d.people.some((x) => x !== p && x.mark === m)) return 'taken'; p.mark = m; this.save(); return p.number; }
   /** Has this sender (jid, alt jid, lid mapped) the permission [perm]? With no [perm]: any permission at all. */
   has(who, perm = '', lidToPhone = new Map()) { return this.d.people.some((p) => (!perm || p.grants.includes(perm)) && staffChecker([p.number], lidToPhone)(who) === true); }
   isAuthorized(who, lidToPhone = new Map()) { return this.has(who, '', lidToPhone); }
