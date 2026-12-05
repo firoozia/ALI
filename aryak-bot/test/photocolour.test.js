@@ -44,3 +44,14 @@ test('a film behind glass or inside a display bay goes back to the designer; a w
     'tall wardrobe doors beside the glass bays and vanity drawer fronts', 'solid tall wardrobe doors on the right of the glass bays and the island drawer fronts and side panel', 'the frame around the glass display cabinets'])
     assert.ok(!ruleFaults({ films: f(w), want: 1 }).some((x) => /never behind glass/.test(x)), w);
 });
+
+test('«with 229, 112 and 1818»: the word before a code is not glued to it (05/12: 1818 was lost and the designer chose another film)', async () => {
+  const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+  const { SocialDesk, SocialStore } = await import('../src/social.js');
+  const cat = fs.mkdtempSync(path.join(os.tmpdir(), 'codes-'));
+  fs.writeFileSync(path.join(cat, 'catalog.json'), JSON.stringify(Object.fromEntries(['229', '112', '1818', 'HZ803'].map((c) => [c, { file: `${c}.jpg`, catalogue: 'T', name: c }]))));
+  for (const c of ['229', '112', '1818', 'HZ803']) fs.writeFileSync(path.join(cat, `${c}.jpg`), await sharp({ create: { width: 8, height: 8, channels: 3, background: '#888' } }).jpeg().toBuffer());
+  const d = new SocialDesk({ client: { hasFb: false, hasIg: false }, store: new SocialStore(''), catalogDir: cat, cfg: {}, imager: { enabled: false }, write: async () => '' });
+  assert.deepEqual(d.codesIn('The same walk-in closet again, with films 229, 112 and 1818.').map((x) => x.code), ['229', '112', '1818']);
+  assert.deepEqual(d.codesIn('HZ803 and hz 803').map((x) => x.code), ['HZ803']);
+});

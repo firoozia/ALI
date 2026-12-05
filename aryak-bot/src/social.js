@@ -930,7 +930,8 @@ export class SocialDesk {
     const all = this.catalog();
     const out = [];
     for (const m of plainCode(note).matchAll(/(?:^|[^A-Za-z0-9])((?:[A-Za-z]{1,3}\s*)?\d{3,4})(?!\d)/g)) {
-      const c = this.catalogColour(m[1].replace(/\s+/g, '').toUpperCase());
+      let c = this.catalogColour(m[1].replace(/\s+/g, '').toUpperCase());
+      if (c.error && /^[A-Za-z]/.test(m[1])) c = this.catalogColour(m[1].replace(/^[A-Za-z]+\s*/, '')); // «and 1818» is 1818, not AND1818 (05/12)
       if (!c.error && !out.some((x) => x.code === c.code)) out.push({ code: c.code, swatch: c.image });
       if (out.length === 4) break;
     }
