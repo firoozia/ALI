@@ -9,7 +9,7 @@ import { Aliases } from '../src/aliases.js';
 import { CustomerGroups } from '../src/customergroups.js';
 import { STAFF_RULES } from '../src/staff.js';
 import { extractInvoiceRequest, validateExtraction } from '../src/qboextract.js';
-import { ItemCodes, extractPo, itemsContaining, looksLikeInvoiceRequest, parseEnglishInvoice, parseInvoiceBlocks } from '../src/qboinvoice.js';
+import { ItemCodes, extractPo, invoiceIntent, readEnglishInvoice, itemsContaining, looksLikeInvoiceRequest, parseEnglishInvoice, parseInvoiceBlocks } from '../src/qboinvoice.js';
 import { Audit, AuthStore, CAP_DAY, CAP_HOUR, EXPIRY_MS, InvoiceStore, QboInvoiceDesk, TaxChoices, codeFromInvoices, itemsNamed, lineCandidates, parseInvoiceCommand, resolveLines, taxCodeMap, totals } from '../src/qboinvoice.js';
 
 // Invented names, items, numbers and amounts only: nothing real is ever in the repository.
@@ -1433,4 +1433,19 @@ test('the memo says who asked: nothing for the owner, else the letter of the col
   await t.inv.request({ text: REQ, requester: '971501112222' });
   await t.inv.decide({ verb: 'yes', id: 'Q1' });
   assert.equal(t.m.posts[0].body.PrivateNote, 'Atossa Q1 M');
+});
+
+test('a misspelt «invoice» is still an invoice request, never a stock question (live 05/12: «ATOSSA invioce alia wood 205 2m» got a stock answer)', () => {
+  for (const w of ['invioce', 'INVIOCE', 'invoce', 'inovice', 'invocie']) {
+    assert.ok(invoiceIntent(`ATOSSA ${w} alia wood 205 2m`), w);
+    assert.deepEqual(parseEnglishInvoice(`ATOSSA ${w} alia wood 205 2m`), { customer: 'alia wood', lines: ['205 2'] }, w);
+  }
+  assert.deepEqual(parseEnglishInvoice("ATOSSA invioce AKRASAA LION'S \n1806 20M 9 AED"), { customer: "AKRASAA LION'S", lines: ['1806, 20, 9'] });
+  assert.equal(invoiceIntent('Atossa 229 qty'), false);
+});
+
+test('a code on one line and its quantity on the next are one item (live 05/12: «229» then «130 m» were not understood)', () => {
+  assert.deepEqual(parseEnglishInvoice('Atossa Invoice al masar \n229 \n130 m'), { customer: 'al masar', lines: ['229 130'] });
+  assert.deepEqual(parseEnglishInvoice('Atossa invoice zeta\n229\n130 m\n215 = 20'), { customer: 'zeta', lines: ['229 130', '215 20'] });
+  assert.deepEqual(readEnglishInvoice('Atossa invoice zeta\n229\n215').unread.map((u) => u.text), ['229', '215'], 'two codes and no quantity: said, never guessed');
 });

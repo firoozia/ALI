@@ -75,7 +75,7 @@ export function englishCommand(text) {
 export function parseEditRequest(text) {
   const lines = String(text || '').replace(/\r/g, '').split('\n').map((l) => normalizeDigits(l).trim()).filter(Boolean);
   if (!lines.length) return null;
-  const head = /^(?:(?:atossa|atosa|آتوسا)[ ,:]+)?(?:edit|modify|change|amend|ویرایش)\s+(?:invoice|inv|فاکتور)\s*[-#:]?\s*(?:inv-?)?(\d{2,8})\s*$/i.exec(lines[0]);
+  const head = /^(?:(?:atossa|atosa|آتوسا)[ ,:]+)?(?:edit|modify|change|amend|ویرایش)\s+(?:invoice|invioce|invoce|inovice|invocie|invoic|invoise|invoive|invice|inv|فاکتور)\s*[-#:]?\s*(?:inv-?)?(\d{2,8})\s*$/i.exec(lines[0]);
   if (!head) return null;
   const ops = []; const bad = [];
   for (const line of lines.slice(1)) {
@@ -239,7 +239,7 @@ export function looksLikeInvoiceRequest(text) {
   // flow is for an invoice that already exists (a replied PDF, or «فاکتور <number> را به گروه … بفرست»).
   const MAKE = /(?:بساز|بسازید|بزن|بزنید|صادر\s*کن|صادر\s*کنید|درست\s*کن|ایجاد\s*کن|بنویس|فاکتور\s*(?:کن|کنید)(?=\s|$)|فاکتورش\s*کن|فاکتور\s*(?:می\s*خوا(?:ه?م|هیم)|میخوا(?:ه?م|هیم)|لازم\s*دارم|نیاز\s*دارم|بده|بدید|بدهید|بگیر)|(?:می\s*خوا(?:ه?م|هیم)|میخوا(?:ه?م|هیم))\s*(?:یک\s*)?فاکتور)/u;
   if (/ارسال|بفرست|\bsend\b|\bforward\b/iu.test(s) && !MAKE.test(s) && !/صادر/u.test(s)) return false;
-  return (/فاکتور/u.test(s) && MAKE.test(s)) || /(?:create|make|issue|prepare)\s+(?:an?\s+)?invoice/iu.test(s) || !!parseEnglishInvoice(text);
+  return (/فاکتور/u.test(s) && MAKE.test(s)) || /(?:create|make|issue|prepare)\s+(?:an?\s+)?(?:invoice|invioce|invoce|inovice|invocie|invoic|invoise|invoive|invice)/iu.test(s) || !!parseEnglishInvoice(text);
 }
 
 const PRICE_PART = String.raw`(?:(?:\s*[/@]\s*|\s+(?=\d+(?:\.\d+)?\s*(?:aed|dhs?|dirhams?)\b))(\d+(?:\.\d+)?)\s*(?:aed|dhs?|dirhams?)?)?`; // «/10aed», «/10 aed», «@10», and «10aed» / «10 aed» right after the quantity: the unit price asked for this line
@@ -247,7 +247,7 @@ const QTY_LINE = new RegExp(String.raw`^\s*([A-Za-z]?\d{2,5}[A-Za-z-]*?)(?:\s*[=
 const INLINE_ITEM = new RegExp(String.raw`(?:^|[\s,;])([A-Za-z]?\d{2,5}[A-Za-z-]*)\s*(?:=|:|x|×)\s*(\d+(?:\.\d+)?)\s*(?:m|mtr|mtrs|meter|meters|metre|metres|pcs?|pieces?|متر)?${PRICE_PART}(?=$|[\s,;])`, 'giu');
 const SPACED_ITEM = new RegExp(String.raw`([A-Za-z]?\d{2,5}[A-Za-z-]*)\s+(\d+(?:\.\d+)?)\s*(?:m|mtr|mtrs|meter|meters|metre|metres|pcs?|pieces?|متر)?${PRICE_PART}(?=$|[\s,;])`, 'giu');
 const SPACED_TAIL = /(?:\s+[A-Za-z]?\d{2,5}[A-Za-z-]*\s+\d+(?:\.\d+)?\s*(?:m|mtr|mtrs|meter|meters|metre|metres|pcs?|pieces?|متر)?)+\s*$/iu;
-const EN_HEAD = /^\s*(?:(?:hey|hi|hello)[\s,]+)?(?:(?:atossa|atosa|atousa|atoosa|atusa|آتوسا|اتوسا)[\s,:]+)?(?:please\s+)?(?:(?:make|create|issue|prepare)\s+(?:an?\s+)?)?(?:invoice|inv(?=\s+(?:for|to)\s))\s+(?:for\s+|to\s+)?(.+?)\s*$/iu;
+const EN_HEAD = /^\s*(?:(?:hey|hi|hello)[\s,]+)?(?:(?:atossa|atosa|atousa|atoosa|atusa|آتوسا|اتوسا)[\s,:]+)?(?:please\s+)?(?:(?:make|create|issue|prepare)\s+(?:an?\s+)?)?(?:invoice|invioce|invoce|inovice|invocie|invoic|invoise|invoive|invice|inv(?=\s+(?:for|to)\s))\s+(?:for\s+|to\s+)?(.+?)\s*$/iu;
 
 /**
  * An item named by words with its count and price (the owner, 16/11: «Jowat glue 1pc 1500aed» was «not understood»): the unit words after
@@ -300,7 +300,11 @@ export function readEnglishInvoice(text) {
   const zero = (m) => !(Number(m[2]) > 0); // a quantity of 0 is never an invoice line
   const lines = inline.filter((m) => !zero(m)).map(lineOf);
   if (inline.some(zero)) unread.push({ n: 1, text: inline.filter(zero).map((m) => m[0].trim()).join(' ') });
-  rows.slice(1).forEach((row, i) => {
+  // a code alone on a line and its quantity alone on the next («229» then «130 m», the owner 05/12): one item, numbered by the code's line
+  const CODE_ONLY = /^[A-Za-z]?\d{2,5}[A-Za-z-]*$/u; const QTY_ONLY = /^\d+(?:\.\d+)?\s*(?:m|mtr|mtrs|meter|meters|metre|metres|pcs?|pieces?|متر)?(?:\s*[/@]\s*\d+(?:\.\d+)?\s*(?:aed|dhs?|dirhams?)?|\s+\d+(?:\.\d+)?\s*(?:aed|dhs?|dirhams?))?$/iu;
+  const body = rows.slice(1).map((row, i, all) => (CODE_ONLY.test(row) && i + 1 < all.length && QTY_ONLY.test(all[i + 1]) && !CODE_ONLY.test(all[i + 1]) ? `${row} ${all[i + 1]}` : (i > 0 && CODE_ONLY.test(all[i - 1]) && QTY_ONLY.test(row) && !CODE_ONLY.test(row) ? null : row)));
+  body.forEach((row, i) => {
+    if (row === null) return;
     const m = QTY_LINE.exec(row);
     if (m && !zero(m)) { lines.push(lineOf(m)); return; }
     if (m) { unread.push({ n: i + 2, text: row }); return; }
@@ -319,7 +323,7 @@ export function readEnglishInvoice(text) {
 export function invoiceIntent(text) {
   const first = String(text || '').replace(/\r/g, '').split('\n').map((x) => x.trim()).find(Boolean) || '';
   if (!first || /[?؟]\s*$/u.test(first)) return false;
-  return /^[\s*_~]*(?:(?:hey|hi|hello|سلام)[\s,]+)?(?:(?:atossa|atosa|atousa|atoosa|atusa|آتوسا|اتوسا)[\s,:]+)?(?:please\s+|لطفا\s+)?(?:(?:make|create|issue|prepare)\s+(?:an?\s+)?)?(?:invoice|inv(?=\s+(?:for|to)\s)|فاکتور|اینویس)(?=\s|$)/iu.test(first);
+  return /^[\s*_~]*(?:(?:hey|hi|hello|سلام)[\s,]+)?(?:(?:atossa|atosa|atousa|atoosa|atusa|آتوسا|اتوسا)[\s,:]+)?(?:please\s+|لطفا\s+)?(?:(?:make|create|issue|prepare)\s+(?:an?\s+)?)?(?:invoice|invioce|invoce|inovice|invocie|invoic|invoise|invoive|invice|inv(?=\s+(?:for|to)\s)|فاکتور|اینویس)(?=\s|$)/iu.test(first);
 }
 
 /** An invoice request with lines that could not be read (or no readable head): what was read, which line was not understood, and that nothing was made. */
