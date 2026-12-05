@@ -206,7 +206,7 @@ test('only the owner\'s yes creates: the invoice body, the request id, the read-
   const { body, requestId, minor } = t.m.posts[0];
   assert.match(requestId, /^atossa-Q1-[0-9a-f]{10}$/);
   assert.equal(minor, '75');
-  assert.deepEqual([body.CustomerRef.value, body.TxnDate, body.GlobalTaxCalculation, body.PrivateNote], ['58', '2026-11-08', 'TaxExcluded', 'Atossa Q1 M'], 'a colleague asked: M after the number (the owner, 05/12)');
+  assert.deepEqual([body.CustomerRef.value, body.TxnDate, body.GlobalTaxCalculation, body.PrivateNote], ['58', '2026-11-08', 'TaxExcluded', 'Atossa Q1 971501112222'], 'a colleague with no letter: his number');
   assert.deepEqual(body.Line.map((l) => [l.DetailType, l.Amount, l.SalesItemLineDetail.ItemRef.value, l.SalesItemLineDetail.Qty, l.SalesItemLineDetail.UnitPrice, l.SalesItemLineDetail.TaxCodeRef.value]), [['SalesItemLineDetail', 25, '1', 10, 2.5, '11'], ['SalesItemLineDetail', 3.3, '2', 3, 1.1, '11']]);
   assert.ok(out === '' && !out.includes('نمی‌خواند')); assert.ok(t.sent.some((x) => /2001/.test(x.caption || '') && /29\.72 AED/.test(x.caption || ''))); // only the PDF with its caption
   assert.deepEqual(t.sent.map((s) => s.jid).sort(), [OWNER_JID, 'test@g.us'].sort()); // his chat and the test group, never a customer group
@@ -1026,7 +1026,7 @@ test('wiring: the targets are the request chat, the yes chat and the owner copy 
   assert.match(block, /!groupAllowed\(subject, config\)\.ok\) \{ logger\.info\(`invoice PDF: not posted to a group that is not internal/);
   assert.match(index, /qboInvoices\.request\(\{ text, requester: 'owner', origin: here\.chatId \? \{ jid: here\.chatId \} : null \}\)/);
   assert.match(index, /qboInvoices\.decide\(\{ verb: ic\.type, id, decidedIn: here\.chatId \|\| '' \}\)/);
-  assert.match(index, /requester: jidDigits\(chatId\), origin: \{ jid: chatId \}/);
+  assert.match(index, /requester: person \|\| jidDigits\(chatId\), origin: \{ jid: chatId \}/);
 });
 
 // ------------------------------------------------------------------------------------------------ the short preview (English): a snapshot
@@ -1406,7 +1406,7 @@ test('simulation: the yes of a preview made in the TEST group writes nothing to 
 
 test('simulation: wiring — a preview made in the test group is flagged, its cross-check reads the TEST tracker, the other groups are simulated by a prefix and stored as test data only', () => {
   const index = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'index.js'), 'utf8');
-  assert.match(index, /canInvoice: invoicePerson, where, role, test: !!group\?\.test \}/);
+  assert.match(index, /canInvoice: invoicePerson, person: invoiceNumber, where, role, test: !!group\?\.test \}/);
   assert.match(index, /quotedText: quoted, origin: \{ jid: chatId \}, test \}\)/);
   assert.match(index, /crossCheck\(trackerOf\(!!opts\.test\), customer, lines/); // the test data, not the real tracker
   const at = index.indexOf('async function simulatedPost');
@@ -1426,4 +1426,11 @@ test('simulation: a prefix post is read like the post of that group (cut posts w
   assert.deepEqual([pay.kind, pay.customer, pay.amount], ['cash', 'HAMED TRADING', 500]);
   // the owner, 21/11: only the fixed money shapes are money; anything else is asked
   assert.equal(eventsFromCaption('payment', 'HAMED TRADING 500 received').askWhat, 'confirmation');
+});
+
+test('the memo says who asked: nothing for the owner, else the letter of the colleague (the owner, 05/12)', async () => {
+  const t = mk(); t.inv.markOf = (r) => (r === '971501112222' ? 'M' : '');
+  await t.inv.request({ text: REQ, requester: '971501112222' });
+  await t.inv.decide({ verb: 'yes', id: 'Q1' });
+  assert.equal(t.m.posts[0].body.PrivateNote, 'Atossa Q1 M');
 });

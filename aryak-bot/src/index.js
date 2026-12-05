@@ -1259,6 +1259,7 @@ const qboInvoices = new QboInvoiceDesk({
   // the final cut of the customer and code, from the tracker (what the cutting group posted); marked with the invoice number once it is made
   cutsOf: (customer, codes) => cutRecords(tracker, customer, codes, { log: (s) => logger.info(s), nameOf: cutNameNow }), markCuts: (refs, number) => markCutsInvoiced(tracker, refs, number),
   crossOf: async (customer, lines, invoiced, opts = {}) => crossCheck(trackerOf(!!opts.test), customer, lines, { invoiced, nameOf: cutNameNow, log: (x) => logger.info(x), aliasOf: (n) => cutAliases.resolve(n), trackedSince: config.outTrackedSince ? Date.parse(config.outTrackedSince + 'T00:00:00+04:00') : 0, outs: opts.test ? null : await sheetOutRows(35, true, 3 * 60 * 1000).catch(() => null) }), // a preview made in the test group is checked against the TEST data only
+  markOf: (requester) => qboAuth.markOf(requester), // the colleague's letter in the invoice memo (the owner, 05/12)
   prefetch: () => { sheetOutRows(35, true, 3 * 60 * 1000).catch(() => null); }, // started when a request comes, so the sheet is read while QuickBooks is asked
   // the free stock of a code, for a warning line in an invoice preview (the sheet is read, nobody is told)
   stockOf: async (code) => { try { const r = await fetchStock(config, { code }, fetch, { tries: 2, timeoutMs: [12000, 12000] }); return r.found && !r.ambiguous ? { free: Number(r.free) || 0, unit: r.unit || '' } : null; } catch { return null; } }, // a warning only: never 45 s of waiting (live 19/11)
@@ -1578,7 +1579,7 @@ async function authorizedFlow({ chatId, text, canInvoice = false, canStatement =
       return true;
     }
     if (isRequest) {
-      const r = await qboInvoices.request({ text, requester: jidDigits(chatId), origin: { jid: chatId } });
+      const r = await qboInvoices.request({ text, requester: person || jidDigits(chatId), origin: { jid: chatId } }); // his authorized number (a chat id may be a lid), the one «no all» looks for
       await say(r.requester);
       if (r.owner) await sock.sendMessage(ownIds()[0], { text: `🤖 ${r.owner}` });
     } else {
@@ -1867,9 +1868,10 @@ async function simulatedPost({ raw, text, where, role, reply }) {
  * A statement in an INTERNAL group. The owner or an authorized person (۱) asks for it by her name or by quoting her; the PDF comes back in that group.
  * A numbered choice is kept for the person who asked. A colleague who is neither gets one Persian line. true = the message was taken.
  */
-async function groupStatementTurn({ raw, chatId, text, ctx, owner, authorized, canInvoice = false, where, role, test = false }) {
+async function groupStatementTurn({ raw, chatId, text, ctx, owner, authorized, canInvoice = false, person = '', where, role, test = false }) {
   const may = owner || authorized;
   const by = personOf(raw);
+  const asker = owner ? 'owner' : (person || by); // the authorized number, not the sender's lid: the letter in the invoice memo is found by it
   if (may && await styleReplyFlow({ text, by, say: (t) => sayIn(raw, chatId, where, t), choicePending: !!choiceDesk.get(`pc:${chatId}`) })) { trace(where, role, 'the answer to a statement preview'); return true; } // «1» / «2» / «No»
   // The owner's «بله #Q5» / «نه #Q5» (or the number of a statement waiting for a customer's group) typed in this internal group: the same decision as in his own chat.
   if (owner) {
@@ -1920,7 +1922,7 @@ async function groupStatementTurn({ raw, chatId, text, ctx, owner, authorized, c
       const blocked = qboInvoices.guard(); if (blocked) { await sayIn(raw, chatId, where, blocked); return true; }
       trace(where, role, 'invoice edit request in an internal group');
       try {
-        const text = await invoiceEdits.request({ number: ic.number, ops: ic.ops, bad: ic.bad, requester: owner ? 'owner' : by, origin: { jid: chatId } });
+        const text = await invoiceEdits.request({ number: ic.number, ops: ic.ops, bad: ic.bad, requester: asker, origin: { jid: chatId } });
         await sayIn(raw, chatId, where, text);
         if (!owner && /#W\d+/.test(text)) await sock.sendMessage(ownIds()[0], { text: `🤖 ${text}` });
       } catch (e) { logger.warn(`invoice edit failed: ${e.name} ${e.status || ''} ${e.message}`); await sayIn(raw, chatId, where, 'The edit could not be prepared; try again or ask the owner.'); }
@@ -1930,7 +1932,7 @@ async function groupStatementTurn({ raw, chatId, text, ctx, owner, authorized, c
       if (!(owner || canInvoice)) { logger.info(`not authorized: ${raw.key.participant || raw.key.remoteJid} (invoice)`); trace(where, role, 'an invoice request from a colleague without the invoice permission'); await sayIn(raw, chatId, where, 'برای درخواست فاکتور مجوز ندارید.'); return true; }
       trace(where, role, 'invoice request in an internal group');
       try {
-        const r = await qboInvoices.request({ text: eff, requester: owner ? 'owner' : by, quotedText: quoted, origin: { jid: chatId }, test });
+        const r = await qboInvoices.request({ text: eff, requester: asker, quotedText: quoted, origin: { jid: chatId }, test });
         await sayIn(raw, chatId, where, r.owner || r.requester);
         if (r.owner && !owner) await sock.sendMessage(ownIds()[0], { text: `🤖 ${r.owner}` });
       } catch (e) {
@@ -2566,6 +2568,7 @@ async function handleStaffChat(raw, chatId, group, place = {}) {
   let admin = !!raw.key.fromMe;
   let ownerPerson = !!raw.key.fromMe; // typed on the account's own phone counts as the owner
   let authorizedPerson = false; // a person the owner authorized for statements (in a group)
+  let invoiceNumber = ''; // his authorized number
   let invoicePerson = false; // a person the owner authorized for invoice requests (in a group)
   let requesterGrants = []; // what the owner allowed THIS sender (statement, invoice …); the owner and the account itself may everything
   if (!raw.key.fromMe) {
@@ -2583,6 +2586,7 @@ async function handleStaffChat(raw, chatId, group, place = {}) {
     requesterGrants = grantsOf(who, info.lidToPhone);
     authorizedPerson = !!(group && qboAuth.has(who, 'statement', lids(info.lidToPhone)));
     invoicePerson = !!(group && qboAuth.has(who, 'invoice', lids(info.lidToPhone)));
+    invoiceNumber = invoicePerson ? qboAuth.whoIs(who, lids(info.lidToPhone)).number : '';
     if (!staff) { trace(where, 'not-staff', group ? 'left to the customer flow' : 'ignored: private chat from a number that is not staff'); return false; }
     admin = staffChecker(config.adminNumbers, lids(info.lidToPhone))(who) === true;
     ownerPerson = staffChecker(config.ownerNumbers, lids(info.lidToPhone))(who) === true;
@@ -2778,7 +2782,7 @@ ${t.authorizeUrl()}`);
   if (group?.test && ownerPerson && text && !audio && !image && (await simulatedPost({ raw, text, where, role, reply }))) return true;
   if (group?.test && ownerPerson && persona === 'customer' && text && !audio && !image) { await reply(await simulateCustomerText({ raw, text })); return true; }
   // A statement asked for in an internal group (the owner or an authorized person): answered in that group.
-  if (group && text && !audio && !image && (await groupStatementTurn({ raw, chatId, text, ctx: (content.extendedTextMessage || {}).contextInfo || {}, owner: ownerPerson, authorized: authorizedPerson, canInvoice: invoicePerson, where, role, test: !!group?.test }))) return true;
+  if (group && text && !audio && !image && (await groupStatementTurn({ raw, chatId, text, ctx: (content.extendedTextMessage || {}).contextInfo || {}, owner: ownerPerson, authorized: authorizedPerson, canInvoice: invoicePerson, person: invoiceNumber, where, role, test: !!group?.test }))) return true;
   // A numbered question just asked waits for its answer: «1», «۱», «یک», «اولی», «شماره یک درست است» or the name itself. Nothing else may take this message.
   const pending = text && !audio && !image ? choiceDesk.get(`pc:${chatId}`) : null;
   if (pending && (!pending.by || (!group && pending.by === personOf(raw)))) {

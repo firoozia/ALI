@@ -243,9 +243,9 @@ test('wiring: an invoice request in an internal group needs the owner or the inv
   assert.match(turn, /if \(owner\) \{\s*const dec = parseInvoiceCommand\(text\);/); // the owner's «بله #Q5» typed here
   assert.ok(turn.includes('[QSA]') && turn.includes('.test(dec.id')); // only a named preview, never a bare yes
   assert.match(turn, /if \(!\(owner \|\| canInvoice\)\) \{[\s\S]*?'برای درخواست فاکتور مجوز ندارید\.'/);
-  assert.match(turn, /qboInvoices\.request\(\{ text: eff, requester: owner \? 'owner' : by, quotedText: quoted, origin: \{ jid: chatId \}, test \}\)/);
+  assert.match(turn, /qboInvoices\.request\(\{ text: eff, requester: asker, quotedText: quoted, origin: \{ jid: chatId \}, test \}\)/);
   assert.match(turn, /await sayIn\(raw, chatId, where, r\.owner \|\| r\.requester\)/); // posted in the group, Persian
-  assert.match(src, /canInvoice: invoicePerson, where, role/); assert.match(src, /canInvoice: qboAuth\.has\(who, 'invoice', lids\(info\.lidToPhone\)\), where, role: 'authorized'/);
+  assert.match(src, /canInvoice: invoicePerson, person: invoiceNumber, where, role/); assert.match(src, /canInvoice: qboAuth\.has\(who, 'invoice', lids\(info\.lidToPhone\)\), where, role: 'authorized'/);
 });
 
 test('wiring: what she says in a group or to a colleague about statements and invoices stays in Persian (the outgoing hook would turn Persian into English)', () => {
@@ -323,4 +323,13 @@ test('wiring: the manager decides his own statements in his private chat (a bare
   assert.match(flow, /mine\.length === 1 \? mine\[0\] : ''/);
   assert.match(flow, /decideGroupStatement\(yn\.type, pick, person\)/);
   assert.match(src, /person: qboAuth\.whoIs\(who, lids\(info\.lidToPhone\)\)\.number/);
+});
+
+test('each authorized colleague has his own letter for the invoice memo, kept on disk', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'au-'));
+  const a = new AuthStore(dir); a.grant('971500000001', 'invoice'); a.grant('971500000002', 'invoice');
+  assert.equal(a.setMark('971500000001', 'm'), true); assert.equal(a.setMark('971500000002', 'A'), true);
+  assert.equal(a.setMark('971500000003', 'B'), false, 'not authorized'); assert.equal(a.setMark('971500000002', 'A1'), false, 'letters only');
+  const b = new AuthStore(dir);
+  assert.deepEqual([b.markOf('971500000001'), b.markOf('+971 50 000 0002'), b.markOf('971500000009')], ['M', 'A', '']);
 });

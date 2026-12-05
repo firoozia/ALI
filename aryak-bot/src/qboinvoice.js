@@ -665,7 +665,10 @@ export class AuthStore {
     if (!p.grants.length) this.d.people = this.d.people.filter((x) => x !== p);
     this.save(); return true;
   }
-  list() { return this.d.people.map((p) => ({ number: p.number, grants: [...p.grants] })); }
+  list() { return this.d.people.map((p) => ({ number: p.number, grants: [...p.grants], ...(p.mark ? { mark: p.mark } : {}) })); }
+  /** The letter written after the number in the memo of an invoice this person asked for (the owner, 05/12: «M», «A»); '' when none. */
+  markOf(number) { const n = AuthStore.clean(number); const p = n && this.d.people.find((x) => x.number === n); return p?.mark || ''; }
+  setMark(number, mark) { const n = AuthStore.clean(number); const p = n && this.d.people.find((x) => x.number === n); const m = String(mark || '').trim().toUpperCase(); if (!p || !/^[A-Z]{1,3}$/.test(m)) return false; p.mark = m; this.save(); return true; }
   /** Has this sender (jid, alt jid, lid mapped) the permission [perm]? With no [perm]: any permission at all. */
   has(who, perm = '', lidToPhone = new Map()) { return this.d.people.some((p) => (!perm || p.grants.includes(perm)) && staffChecker([p.number], lidToPhone)(who) === true); }
   isAuthorized(who, lidToPhone = new Map()) { return this.has(who, '', lidToPhone); }
@@ -731,8 +734,8 @@ export class QboInvoiceDesk {
    * list (PriceBook) or null; [config]; [today]: () => yyyy-mm-dd; [now]; [post]: async (jid, buffer, fileName, caption); [ownerJid]: () => jid;
    * [groups]: async () => [{ id, subject }]; [testGroup]: (groups) => group|null.
    */
-  constructor({ cutsOf = null, markCuts = null, crossOf = null, prefetch = null, cutLabel = 'گروه سفارش آریاک', stockOf = null, qbo, desk, store, audit, book = null, taxChoices = new TaxChoices(''), itemCodes = new ItemCodes(''), extract = null, config, today, now = () => Date.now(), post, ownerJid, groups, testGroup, log = () => {} }) {
-    Object.assign(this, { targets: null, crossOf, prefetch, cutsOf, markCuts, cutLabel, stockOf, qbo, desk, store, audit, book, taxChoices, itemCodes, extract, config, today, now, post, ownerJid, groups, testGroup, log });
+  constructor({ cutsOf = null, markCuts = null, crossOf = null, prefetch = null, cutLabel = 'گروه سفارش آریاک', stockOf = null, qbo, desk, store, audit, book = null, taxChoices = new TaxChoices(''), itemCodes = new ItemCodes(''), extract = null, config, today, now = () => Date.now(), post, ownerJid, groups, testGroup, log = () => {}, markOf = () => '' }) {
+    Object.assign(this, { targets: null, markOf, crossOf, prefetch, cutsOf, markCuts, cutLabel, stockOf, qbo, desk, store, audit, book, taxChoices, itemCodes, extract, config, today, now, post, ownerJid, groups, testGroup, log });
     this.cache = { at: 0, items: [], codes: new Map(), currency: '', customTxn: false };
     this.inflight = new Set(); // previews being created right now: a yes that arrives meanwhile does not start a second attempt
   }
@@ -1427,7 +1430,7 @@ export class QboInvoiceDesk {
       ...(p.docNumber ? { DocNumber: p.docNumber } : {}),
       TxnDate: this.today(),
       GlobalTaxCalculation: 'TaxExcluded',
-      PrivateNote: `Atossa ${p.id}${p.requester && p.requester !== 'owner' ? ' M' : ''}`, // «M»: a colleague asked for it, not the owner (the owner, 05/12)
+      PrivateNote: `Atossa ${p.id}${p.requester && p.requester !== 'owner' ? ` ${this.markOf(p.requester) || p.requester}` : ''}`, // who asked: nothing = the owner, else the colleague's letter (M, A …; the owner, 05/12), else his number
       ...(memo ? { CustomerMemo: { value: memo } } : {}),
       ...(terms ? { SalesTermRef: { value: terms } } : {}),
       ...(defaults.template ? { TemplateRef: { value: defaults.template } } : {}),
