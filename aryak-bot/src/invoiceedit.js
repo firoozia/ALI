@@ -4,6 +4,7 @@
 //   remove <code> <m>        (the quantity shrinks; at 0 the line is deleted; «remove <code>» alone takes the whole line)
 //   price <code> <price>aed  (a line on the invoice gets a new rate, its metres kept)
 //   <code> <m> [<price>aed]  (no verb: the line on the invoice becomes these metres, and this rate when given)
+//   vat                      (the VAT worked out again from the lines; every edit sends it anyway)
 // Nothing is applied until the WHOLE request is valid (a code that is not on the invoice, a removal larger than the quantity: that line is refused with the reason and nothing is applied).
 // Everything else on the invoice (customer, date, number, notes, memo, form style, tax settings, every other field) stays: a SPARSE update with the current SyncToken, and the invoice is read
 // again just before the apply: if it changed since the preview, the edit is refused. The result is the updated invoice PDF with its caption, as after a create.
@@ -56,6 +57,7 @@ export function planEdit({ inv, items, taxRate = null, ops }) {
   const subtotalOf = () => r2(salesLines().reduce((s, l) => s + Number(l.Amount || 0), 0) + lines.filter((l) => l.DetailType === 'DiscountLineDetail' || l.DetailType === 'DiscountLine').reduce((s, l) => s - Math.abs(Number(l.Amount || 0)), 0));
   const subtotalBefore = subtotalOf();
   for (const op of ops) {
+    if (op.kind === 'vat') continue; // only the VAT is worked out again, below
     const head = `${{ add: 'Add', remove: 'Remove', price: 'Price', set: 'Set' }[op.kind] || op.kind} ${op.code}`;
     const have = onInvoice(op.code);
     if (op.kind === 'price' || op.kind === 'set') { // change a line in place: its place on the invoice, its item and its description stay
@@ -100,10 +102,22 @@ export function planEdit({ inv, items, taxRate = null, ops }) {
   }
   const subtotalAfter = subtotalOf();
   const taxOld = Number(inv.TxnTaxDetail?.TotalTax) || 0;
-  const rate = subtotalBefore > 0 && taxOld > 0 ? taxOld / subtotalBefore : (taxRate !== null ? taxRate / 100 : 0);
+  let rate = subtotalBefore > 0 && taxOld > 0 ? taxOld / subtotalBefore : (taxRate !== null ? taxRate / 100 : 0);
+  // the VAT block goes WITH the lines: a sparse update of the lines alone keeps the old VAT in QuickBooks (live 05/12: inv-10152 kept 83.25 after +180; inv-10089 on 23/11 too)
+  const taxLines = inv.TxnTaxDetail?.TaxLine || [];
+  let tax = null;
+  if (taxLines.length === 1 && taxLines[0].TaxLineDetail?.PercentBased && Number.isFinite(Number(taxLines[0].TaxLineDetail.TaxPercent))) {
+    const pct = Number(taxLines[0].TaxLineDetail.TaxPercent); const amount = r2(subtotalAfter * pct / 100); rate = pct / 100;
+    tax = { TotalTax: amount, TaxLine: [{ ...JSON.parse(JSON.stringify(taxLines[0])), Amount: amount, TaxLineDetail: { ...JSON.parse(JSON.stringify(taxLines[0].TaxLineDetail)), NetAmountTaxable: subtotalAfter } }] };
+  } else if (taxLines.length > 1) problems.push('The invoice has more than one VAT line; change it in QuickBooks.');
+  const taxNew = tax ? tax.TotalTax : r2(subtotalAfter * rate);
+  if (ops.length && ops.every((o) => o.kind === 'vat')) { // «vat» alone: the VAT of the lines as they are (to repair an invoice an older edit left with the old VAT)
+    if (Math.abs(taxNew - taxOld) < 0.005) problems.push(`VAT: already ${money(taxOld)} on ${money(subtotalAfter)}; nothing to change.`);
+    else rows.push({ sign: '✏️', text: `VAT: ${money(taxOld)} → ${money(taxNew)} (${Math.round(rate * 1000) / 10}% of ${money(subtotalAfter)})` });
+  }
   const before = Number(inv.TotalAmt) || 0;
-  const after = r2(subtotalAfter * (1 + rate));
-  return { problems, rows, lines, before, after, ratePct: Math.round(rate * 1000) / 10 };
+  const after = r2(subtotalAfter + taxNew);
+  return { problems, rows, lines, tax, before, after, ratePct: Math.round(rate * 1000) / 10 };
 }
 
 export class InvoiceEdits {
@@ -139,7 +153,7 @@ export class InvoiceEdits {
     const id = this.store.nextId();
     const customer = inv.CustomerRef?.name || '';
     const currency = inv.CurrencyRef?.value || cat.currency || 'AED';
-    const edit = { id, nonce: randomBytes(5).toString('hex'), at: this.now(), status: 'pending', requester, origin, invoiceId: String(inv.Id), docNumber: inv.DocNumber, syncToken: String(inv.SyncToken), customer, currency, lines: plan.lines, before: plan.before, after: plan.after, ratePct: plan.ratePct, ops };
+    const edit = { id, nonce: randomBytes(5).toString('hex'), at: this.now(), status: 'pending', requester, origin, invoiceId: String(inv.Id), docNumber: inv.DocNumber, syncToken: String(inv.SyncToken), customer, currency, lines: plan.lines, tax: plan.tax || null, before: plan.before, after: plan.after, ratePct: plan.ratePct, ops };
     this.store.add(edit); this.invoices.audit.add({ event: 'edit-preview', requester, previewId: id, docNumber: inv.DocNumber, before: plan.before, after: plan.after });
     return [`✏️ Edit invoice ${inv.DocNumber} — #${id}`, `Customer: *${customer}*`, ...plan.rows.map((r) => `${r.sign} ${r.text}`), SEP,
       `Total: ${money(plan.before)} → *${money(plan.after)} ${currency}*${plan.ratePct ? ` (VAT ${plan.ratePct}% included)` : ''}`, ...warnings, `Yes #${id} / No #${id}`].join('\n');
@@ -170,7 +184,7 @@ export class InvoiceEdits {
         return [`${p.docNumber} was changed in QuickBooks since the preview, so nothing was applied. Write the edit again to see the new figures.`];
       }
       let result;
-      try { result = await this.invoices.qbo.write('POST', 'invoice', { Id: p.invoiceId, SyncToken: p.syncToken, sparse: true, Line: p.lines }, { requestId: `atossa-edit-${p.id}-${p.nonce}` }); } catch (e) {
+      try { result = await this.invoices.qbo.write('POST', 'invoice', { Id: p.invoiceId, SyncToken: p.syncToken, sparse: true, Line: p.lines, ...(p.tax ? { TxnTaxDetail: p.tax } : {}) }, { requestId: `atossa-edit-${p.id}-${p.nonce}` }); } catch (e) {
         this.invoices.audit.add({ event: 'edit-failed', previewId: p.id, status: e.status || 0, fault: e.fault || null });
         return [`QuickBooks did not accept the edit (${e.message}). ${p.docNumber} was not changed; the same yes can be tried again.`];
       }

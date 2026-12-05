@@ -82,6 +82,7 @@ export function parseEditRequest(text) {
   for (const line of lines.slice(1)) {
     const whole = /^(?:remove|delete|del)\s+([A-Za-z0-9][\w.-]*)$/i.exec(line);
     if (whole) { ops.push({ kind: 'remove', code: whole[1], qty: null, price: null }); continue; }
+    if (/^(?:vat|tax|recalc(?:ulate)?\s+vat|vat\s+again)$/i.test(line)) { ops.push({ kind: 'vat', code: '', qty: null, price: null }); continue; } // the VAT again, from the lines
     // a new price for a line already on the invoice, its metres kept: «price 1815 9aed» (the owner, 05/12: Muzffar wanted 1815 at 9 instead of 8)
     const pr = /^(?:price|rate|new\s+price|change\s+price)\s+([A-Za-z0-9][\w.-]*?)\s*(?:[=:/@]\s*|\s+)(\d+(?:\.\d+)?)\s*(?:aed|dhs?|dirhams?)?$/i.exec(line);
     if (pr && Number(pr[2]) > 0) { ops.push({ kind: 'price', code: pr[1], qty: null, price: Number(pr[2]) }); continue; }

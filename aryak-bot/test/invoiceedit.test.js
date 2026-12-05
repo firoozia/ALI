@@ -116,3 +116,24 @@ test('a new rate for a line on the invoice: «price <code> <n>aed», or a line w
   const two = invoice({ Line: [sale('1', '3', 6, 14), sale('2', '3', 12, 7)] });
   assert.match(planEdit({ inv: two, items, ops: [{ kind: 'price', code: '303', qty: null, price: 9 }] }).problems[0], /on 2 lines/);
 });
+
+test('every edit sends the VAT worked out again with the lines; «vat» alone repairs an invoice an older edit left with the old VAT (live 05/12: inv-10152 total 1,928.25, the preview 1,937.25)', async () => {
+  const taxed = (net, amount) => ({ TotalTax: amount, TaxLine: [{ Amount: amount, DetailType: 'TaxLineDetail', TaxLineDetail: { TaxRateRef: { value: '16' }, PercentBased: true, TaxPercent: 5, NetAmountTaxable: net } }] });
+  const inv = invoice({ TxnTaxDetail: taxed(168, 8.4) });
+  const plan = planEdit({ inv, items, ops: [{ kind: 'price', code: '303', qty: null, price: 9 }] });
+  assert.deepEqual(plan.tax, taxed(192, 9.6)); assert.equal(plan.after, 201.6); // 84 + 108, plus 5 %
+  assert.deepEqual(parseEditRequest('edit invoice 10003\nvat').ops, [{ kind: 'vat', code: '', qty: null, price: null }]);
+  const stale = invoice({ Line: [sale('1', '2', 6, 14), sale('2', '3', 12, 9)], TotalAmt: 200.4, TxnTaxDetail: taxed(168, 8.4) }); // the lines say 192, the VAT still 8.40
+  const fix = planEdit({ inv: stale, items, ops: [{ kind: 'vat', code: '', qty: null, price: null }] });
+  assert.deepEqual(fix.problems, []); assert.deepEqual(fix.rows.map((r) => r.text), ['VAT: 8.40 → 9.60 (5% of 192.00)']); assert.equal(fix.after, 201.6);
+  assert.match(planEdit({ inv: invoice({ TxnTaxDetail: taxed(168, 8.4) }), items, ops: [{ kind: 'vat', code: '', qty: null, price: null }] }).problems[0], /already 8\.40 on 168\.00; nothing to change/);
+  const two = { TotalTax: 8.4, TaxLine: [taxed(84, 4.2).TaxLine[0], taxed(84, 4.2).TaxLine[0]] };
+  assert.match(planEdit({ inv: invoice({ TxnTaxDetail: two }), items, ops: [{ kind: 'price', code: '303', qty: null, price: 9 }] }).problems[0], /more than one VAT line/);
+  const d = desk({ inv }); globalThis.__total = 201.6;
+  try {
+    await d.edits.request({ number: '10003', ops: [{ kind: 'price', code: '303', qty: null, price: 9 }], requester: 'owner' });
+    assert.deepEqual(await d.edits.decide({ verb: 'yes', id: 'W1' }), []);
+  } finally { delete globalThis.__total; }
+  assert.deepEqual(Object.keys(d.writes[0].body).sort(), ['Id', 'Line', 'SyncToken', 'TxnTaxDetail', 'sparse']);
+  assert.deepEqual(d.writes[0].body.TxnTaxDetail, taxed(192, 9.6));
+});
