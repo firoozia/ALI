@@ -1,3 +1,4 @@
+import { pickItem as pickItemB, resolveEntriesGuess as resolveGuessB } from '../src/qboinvoice.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -1459,4 +1460,25 @@ test('a colleague decides only the preview he asked for, and the log names him a
   await t.inv.decide({ verb: 'yes', id: 'Q1', approver: '971501112222' });
   assert.equal(t.m.posts.length, 1);
   assert.match(t.inv.auditText(5), /971501112222/);
+});
+
+test('a saw blade is the item of its diameter and teeth, never a guess (live 05/12: «Saw blade 120 24DT» and «Saw blade 300 96BT» were both guessed as SAW BLADE 250 WOOD)', () => {
+  const blades = [
+    { Id: '41', Name: 'SAW BLADE 120 MDF', Sku: 'SAW BLADE 120', UnitPrice: 120, Description: '120*24', Type: 'Inventory', Active: true },
+    { Id: '77', Name: 'SAW BLADE 250 MDF', Sku: 'SAW BLADE 250', UnitPrice: 220, Description: '250*80', Type: 'Inventory', Active: true },
+    { Id: '38', Name: 'SAW BLADE 250 WOOD', Sku: 'SAW BLADE 250', UnitPrice: 190, Description: '250*60', Type: 'Inventory', Active: true },
+    { Id: '40', Name: 'SAW BLADE 300 MDF', Sku: 'SAW BLADE 300', UnitPrice: 240, Description: '300*96', Type: 'Inventory', Active: true },
+    { Id: '42', Name: 'SAW BLADE 300 WOOD 24', Sku: 'SAW BLADE 300*24', UnitPrice: 240, Description: '300*24', Type: 'Inventory', Active: true },
+    { Id: '43', Name: 'SAW BLADE 300 WOOD 48', Sku: 'SAW BLADE 300*48', UnitPrice: 230, Description: '300*48', Type: 'Inventory', Active: true },
+    { Id: '9', Name: 'PVC FILM120', Sku: 'PVC-120', UnitPrice: 12, Type: 'Inventory', Active: true },
+  ];
+  for (const [typed, id] of [['Saw blade 120 24DT', '41'], ['Saw blade 300 96BT', '40'], ['blade 300*48', '43'], ['SAW BLADE 300 X 24', '42'], ['تیغ اره 250 80', '77'], ['saw blade 250 60T', '38']]) {
+    const r = pickItemB(typed, { items: blades });
+    assert.equal(r.item?.Id, id, typed); assert.equal(r.via, 'size', typed);
+  }
+  const none = pickItemB('Saw blade 300 72BT', { items: blades });
+  assert.equal(none.item, undefined); assert.equal(none.noGuess, true); assert.match(none.stop(1), /300\*72 در کوییک‌بوکس نیست/); assert.match(none.stop(1), /SAW BLADE 300 MDF \(300\*96\) 240/);
+  const g = resolveGuessB([{ raw: 'Saw blade 300 72BT 1 PC', cands: [{ item: 'Saw blade 300 72BT', qty: 1, price: null }] }], { items: blades });
+  assert.deepEqual(g.lines, []); assert.match(g.stops[0], /حدس نمی‌زنم/, 'a missing size is said, never guessed');
+  assert.equal(pickItemB('120', { items: blades }).item?.Id, '9', 'a bare code is still the PVC film');
 });

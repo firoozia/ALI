@@ -467,6 +467,17 @@ export function pickItem(name, ctx = {}) {
   if (e1) name = `edge ${e1[1]} ${e1[2]}`; else if (e2) name = `edge ${e2[2]} ${e2[1]}`;
   const taught = ctx.taught?.(name); // what the owner taught by a command («کد 1810 = B 1810») wins
   if (taught) return { item: taught, via: 'taught' };
+  // a saw blade by its diameter and teeth («Saw blade 300 96BT», «blade 120*24», «تیغ اره 300 96»): the one blade whose size (its description 300*96, or its SKU) is exactly
+  // that; never a guess (live 05/12: both blades of a customer were guessed as SAW BLADE 250 WOOD at 190, the right ones are 120*24 at 120 and 300*96 at 240)
+  const bl = /^(?:saw\s*blades?|blades?|تیغ(?:\s*اره)?|تیغه(?:\s*اره)?)\s*(\d{2,4})\s*(?:mm)?\s*(?:[x*×]\s*|\s+)(\d{1,3})\s*(?:[a-z]{1,5}|t|z)?$/iu.exec(raw.normalize('NFKC'));
+  if (bl) {
+    const d = Number(bl[1]); const t = Number(bl[2]); const size = new RegExp(`(?<!\\d)${d}\\s*[x*×]\\s*${t}(?!\\d)`, 'i');
+    const blades = items.filter((i) => i.Type !== 'Category' && i.Active !== false && /saw\s*blade/i.test(`${i.Name} ${i.Sku || ''} ${i.FullyQualifiedName || ''}`));
+    const hit = blades.filter((i) => [i.Description, i.Sku, i.Name].some((x) => size.test(String(x || ''))));
+    if (hit.length === 1) return { item: hit[0], via: 'size' };
+    const near = (hit.length ? hit : blades.filter((i) => new RegExp(`(?<!\\d)${d}(?!\\d)`).test(`${i.Name} ${i.Description || ''}`))).slice(0, 6);
+    return { noGuess: true, stop: (n) => `سطر ${fa(n)}: تیغ ارهٔ ${d}*${t} ${hit.length ? 'چند کالا دارد' : 'در کوییک‌بوکس نیست'} و حدس نمی‌زنم.${near.length ? ` تیغ‌های ${d}: ${near.map((i) => `${i.Name} (${i.Description || i.Sku || ''}) ${Number(i.UnitPrice) > 0 ? i.UnitPrice : '-'}`).join(' | ')}` : ''}` };
+  }
   // otherwise a bare code is the PVC film that carries it (the owner, 21/11: «1806 4m» was invoiced as EDGE BAND 0.8x22 - 1806): edge
   // banding is named by E22 / E50 or its words, never guessed from the customer's history for a bare code
   const bare = /^\d{3,4}$/.test(raw) ? Number(raw) : null;
@@ -550,6 +561,8 @@ export function resolveEntriesGuess(entries, ctx) {
     if (ok.length === 1) ({ c, r } = ok[0]);
     else {
       c = cands[0];
+      const sure = tried.find((x) => x.r.noGuess); // a saw blade of a size QuickBooks does not have: said, never guessed
+      if (sure) { stops.push(sure.r.stop(n)); return; }
       const g = guessItem(c.item, ctx);
       if (!g) { stops.push(tried[0].r.stop(n)); return; }
       r = { item: g.item, via: 'guess' }; guess = { alts: g.alts, reason: g.reason };
