@@ -78,3 +78,13 @@ test('all statements go to the confirmation group, never to a customer; the acco
   const text = previewAllText({ id: 'SA1', from: '2026-11-01', to: '2026-11-30', rows: [{ name: 'ZETA', invoiced: 1, received: 0, open: 1 }], total: { invoiced: 1, received: 0, open: 1 } });
   assert.match(text, /confirmation group \(not to the customers\)/);
 });
+
+test('«Atossa delete statements today» takes only her own captioned statement PDFs of today in that chat (the owner, 06/12)', async () => {
+  const { isDeleteStatementsToday, statementsToDelete } = await import('../src/allstatements.js');
+  for (const s of ['Atossa delete statements today', 'delete all statements today', 'آتوسا delete the statements of today']) assert.ok(isDeleteStatementsToday(s), s);
+  for (const s of ['delete statements', 'statements today', 'Atossa delete invoice today']) assert.ok(!isDeleteStatementsToday(s), s);
+  const C = 'g1@g.us'; const T = 1000;
+  const m = (id, extra) => ({ id, chat: C, fromMe: true, at: T + 5, file: 'statement-ZETA-2026-11.pdf', caption: 'Statement - ZETA - Transaction statement', ...extra });
+  const out = statementsToDelete([m('a'), m('b', { caption: '' }), m('c', { fromMe: false }), m('d', { at: T - 1 }), m('e', { chat: 'other@g.us' }), m('f', { file: 'inv-1.pdf' })], { chat: C, since: T });
+  assert.deepEqual(out.map((x) => x.id), ['a']);
+});

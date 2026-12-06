@@ -77,3 +77,12 @@ export class AllStatementPreviews {
   openIds() { this._load(); return [...this.items.keys()].filter((id) => this.get(id)); }
   clear(id) { this._load(); this.items.delete(String(id || '').toUpperCase()); this._save(); }
 }
+
+/** «Atossa delete statements today» (the owner's own chat): true for that sentence only. */
+export const isDeleteStatementsToday = (text) => /^(?:(?:atossa|آتوسا)[,:،]?\s+)?(?:delete|remove)\s+(?:all\s+)?(?:the\s+)?statements?\s+(?:of\s+)?today\s*[.!]?$/i.test(String(text || '').trim());
+
+/** The statements SHE posted in [chat] since [since] and not deleted yet (the owner, 06/12: «delete all the statements made today»): her own PDF with her caption
+ * «Statement - …»; a statement the owner forwarded by hand has no such caption and is left. [messages]: the raw log of the chat (deleted ones already gone). */
+export function statementsToDelete(messages, { chat, since }) {
+  return (messages || []).filter((m) => m.chat === chat && m.fromMe && m.at >= since && /^statement-.*\.pdf$/i.test(m.file || '') && /^Statement - /.test(m.caption || ''));
+}

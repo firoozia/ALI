@@ -94,7 +94,7 @@ import { colleagueYesNote } from './colleagueyes.js';
 import { clearedReply, rowOfCredit, readMoneyShape, hasAmount, whatForText } from './moneyshape.js';
 import { PaymentDups, cleanPaymentEvents, groupPaymentNotices, migrateOldPayments, paymentsText, sharedPaymentList } from './payments.js';
 import { AvailabilityDrafts, draftText, managerText, parseAvailabilityAsk, stateOf } from './availdraft.js';
-import { AllStatementPreviews, parseAllReply, previewAllText, selectOpen } from './allstatements.js';
+import { AllStatementPreviews, parseAllReply, previewAllText, selectOpen, isDeleteStatementsToday, statementsToDelete } from './allstatements.js';
 import { GroupStatements, StatementPreviews, askLine, effectiveRequest, parseStyleReply, previewText, statementAsk } from './groupstatement.js';
 import { DEFAULT_PHRASES, metadataToken, speechTranscriber } from './speech.js';
 import { MAX_SECONDS, NO_VOICE_CUSTOMER, NO_VOICE_FA, NOT_UNDERSTOOD_CUSTOMER, NOT_UNDERSTOOD_FA, VoiceDesk, answerKind, answerLead, nameHeard, retryText, understand, voiceAction } from './voice.js';
@@ -1781,6 +1781,22 @@ async function allStatementFlow({ text, say }) {
   return true;
 }
 
+/** «Atossa delete statements today»: her statement PDFs of today in the confirmation group are deleted for everyone, one by one (the owner, 06/12). Her own chat keeps no list of
+ * its messages, so what she sent there is not touched: he deletes it on the phone. */
+async function deleteStatementsToday() {
+  const chat = await findGroupJid(config.confirmGroupName).catch(() => null);
+  if (!chat) return 'The confirmation group was not found; nothing was deleted.';
+  const since = Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: config.timezone }).format(new Date()) + 'T00:00:00+04:00');
+  const list = statementsToDelete(rawLog.messages(chat, since), { chat, since });
+  if (!list.length) return 'No statement of mine from today is left in the confirmation group; nothing was deleted.';
+  let done = 0; const failed = [];
+  for (const m of list) {
+    try { await sock.sendMessage(chat, { delete: { remoteJid: chat, fromMe: true, id: m.id } }); done += 1; } catch (e) { failed.push(m.file); logger.warn('delete statement failed: ' + e.message); }
+    await new Promise((res) => setTimeout(res, 1500));
+  }
+  return 'Deleted for everyone in the confirmation group: ' + done + ' statements of today' + (failed.length ? ', ' + failed.length + ' could not be deleted (' + failed.slice(0, 10).join(', ') + ')' : '') + '. The ones in your own chat are not touched: delete them on the phone.';
+}
+
 /** The answer to a preview («1», «2», «No», with or without «#S5»): true when it was one. [say]: where the answers go; [choicePending]: a numbered customer question waits in this chat (a bare number belongs to it). */
 async function styleReplyFlow({ text, by, say, choicePending = false }) {
   const r = parseStyleReply(text);
@@ -3016,6 +3032,7 @@ ${t.authorizeUrl()}`);
   if (text && !audio && !image && !group && isSelf) {
     if (await allStatementFlow({ text, say: (t) => reply(t) })) return true; // «1» / «2» / «No» for the preview of ALL statements
     if (await styleReplyFlow({ text, by: 'owner', say: (t) => reply(t), choicePending: !!choiceDesk.get(`pc:${chatId}`) })) return true; // «1» / «2» / «No» for a statement preview
+    if (isDeleteStatementsToday(text)) { await reply(await deleteStatementsToday()); return true; }
     let ic = parseInvoiceCommand(text) || plainReportAsk(text); // plain questions and typos («how much money came in today?», «recieved today») go to the reports that exist
     // a bare yes or no answers the question the assistant asked last in this chat (a photo, a voice note, a follow-up); only without one does it look at open previews
     if (bareAnswerYieldsToPending(ic, !!(voiceDesk.get(`s:${chatId}:${jidDigits(raw.key.participant || raw.key.remoteJid)}`) || followDesk.get(`s:${chatId}:${jidDigits(raw.key.participant || raw.key.remoteJid)}`)))) ic = null;
