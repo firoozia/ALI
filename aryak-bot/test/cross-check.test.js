@@ -169,3 +169,14 @@ test('a catalog post is always free: recorded as an internal note with its custo
   assert.equal(e.internal, true); assert.equal(e.kind, 'catalog'); assert.equal(e.customer, 'SAMPLE WOODS');
   assert.equal(eventsFromCaption('cut', 'ART NO 301 SAMPLE WOODS 18M').events[0].internal, undefined); // a film cut stays a sale
 });
+
+test('a saw blade or glue on the invoice is never «not cut yet», and its digits never take a cut (the owner, 06/12: «Saw blade 300 96BT» for HAMED TRADING)', () => {
+  const tr = new Tracker({ dir: '' });
+  cut(tr, 'c1', 'ZETA TRADING', '300', 10, 1); // a roll of code 300 cut for him, on no invoice
+  const lines = [{ code: 'Saw blade 300 96BT', sku: 'SAW BLADE 300', name: 'SAW BLADE 300 MDF', qty: 1 }, { code: 'chines glue', sku: 'chines glue', name: 'chines glue', qty: 2 },
+    { code: 'VACRONE', sku: 'VACRONE', name: 'VACRONE', qty: 1 }, { code: 'تیغ ۳۰۰', qty: 1 }, { code: '505', qty: 10 }];
+  const { problems } = crossCheck(tr, 'ZETA TRADING', lines, { now: NOW, invoiced: [] });
+  assert.ok(problems.includes('505: not cut yet (no orders-group post)'), 'a roll still is');
+  assert.ok(!problems.some((p) => /blade|glue|VACRONE|تیغ/i.test(p)), problems.join(' / '));
+  assert.ok(problems.some((p) => /\b300\b/.test(p) && !/blade/i.test(p)), 'the cut of 300 is still a cut no invoice carries: ' + problems.join(' / '));
+});

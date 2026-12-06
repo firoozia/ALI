@@ -144,6 +144,9 @@ const amount = (qty, unit) => `${Math.round(qty * 1000) / 1000}${unit === 'm' ? 
  * invoice line of the same customer and the same code is dated on or after the cut day, whatever its quantity. Warned: no cut at all, an invoice line for a cut already
  * invoiced, an invoice LARGER than the cut, a cut no invoice carries. Returns { problems, more }: at most [max] lines, then the count of the rest. [log](text) says what matched.
  */
+/** A line of something that is never cut in the cutting group: saw blades and glue (hot melt, PVC, vacuum glue such as VACRONE or Sudex), by what was typed, its SKU or its name. */
+export const isNoCutItem = (ln) => /saw\s*blades?|blades?|glue|adhesive|hot\s*melt|vacrone|تیغ|چسب/i.test(`${ln?.code || ''} ${ln?.sku || ''} ${ln?.name || ''}`);
+
 export function crossCheck(tracker, customer, lines, { now = Date.now(), windowDays = 30, timeZone = 'Asia/Dubai', invoiced = null, max = 5, log = null, aliasOf = () => '', trackedSince = 0, outs = null, nameOf = null } = {}) {
   const rows = []; const samples = [];
   const forCustomer = (name) => sameCutCustomer(name, customer) || (!!aliasOf(name) && sameCutCustomer(aliasOf(name), customer)); // an alias the owner approved stands for the QuickBooks name
@@ -177,6 +180,7 @@ export function crossCheck(tracker, customer, lines, { now = Date.now(), windowD
   const problems = []; const covered = [];
   const taken = new Set();
   for (const ln of lines) {
+    if (isNoCutItem(ln)) continue; // a saw blade or glue is sold as it is: never cut, never «not cut yet» (the owner, 06/12), and its digits (300) never take a cut of code 300
     const shown = ln.code || (/catalog/i.test(`${ln.sku || ''} ${ln.name || ''}`) ? 'CATALOG' : (/\d{2,}/.exec(ln.sku || ln.name || '') || [''])[0]);
     const wanted = new Set([ln.code, String(ln.sku || '').replace(/^(?:PVC|EDGE\d*)-/i, ''), String(ln.name || '').replace(/^.*?(\d{3,5})$/, '$1')].filter(Boolean).map(code));
     const wantedDigits = new Set([...wanted].map(digitsOf).filter((d) => d.length >= 2));
