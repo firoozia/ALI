@@ -68,7 +68,7 @@ test('all statements go to the confirmation group, never to a customer; the acco
   const fs = await import('node:fs');
   const { previewAllText } = await import('../src/allstatements.js');
   const index = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
-  const fn = index.slice(index.indexOf('async function allStatementFlow'), index.indexOf('async function styleReplyFlow'));
+  const fn = index.slice(index.indexOf('async function allStatementFlow'), index.indexOf('async function deleteStatementsToday'));
   assert.match(fn, /const own = await findGroupJid\(config\.confirmGroupName\)/);
   assert.match(fn, /if \(!own\) \{ await say\('The confirmation group/); // not found: nothing is made, never a fall back to another chat
   assert.ok(fn.indexOf('if (!own)') < fn.indexOf('allRunning = true'));
@@ -87,4 +87,20 @@ test('«Atossa delete statements today» takes only her own captioned statement 
   const m = (id, extra) => ({ id, chat: C, fromMe: true, at: T + 5, file: 'statement-ZETA-2026-11.pdf', caption: 'Statement - ZETA - Transaction statement', ...extra });
   const out = statementsToDelete([m('a'), m('b', { caption: '' }), m('c', { fromMe: false }), m('d', { at: T - 1 }), m('e', { chat: 'other@g.us' }), m('f', { file: 'inv-1.pdf' })], { chat: C, since: T });
   assert.deepEqual(out.map((x) => x.id), ['a']);
+});
+
+test('her private PDFs are kept by id so «delete statements today» reaches the owner\'s own chat too (the owner, 06/12)', async () => {
+  const fs = await import('node:fs');
+  const index = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+  assert.match(index, /if \(!isJidGroup\(jid\) && r\.key\?\.id\) sentDocs\.add\(\{ t: 'msg', id: r\.key\.id, chat: jid, fromMe: true, file: fileName, caption: caption \|\| '' \}\);/);
+  const fn = index.slice(index.indexOf('async function deleteStatementsToday'), index.indexOf('async function styleReplyFlow'));
+  assert.match(fn, /statementsToDelete\(sentDocs\.messages\(own, since\), \{ chat: own, since \}\)/);
+  assert.match(fn, /statementsToDelete\(rawLog\.messages\(group, since\), \{ chat: group, since \}\)/);
+  const { RawLog } = await import('../src/rawlog.js');
+  const { statementsToDelete } = await import('../src/allstatements.js');
+  const log = new RawLog('', () => 5000);
+  log.add({ t: 'msg', id: 'a', chat: 'me@s.whatsapp.net', fromMe: true, file: 'statement-ZETA-2026-11.pdf', caption: 'Statement - ZETA - balance AED 1.00' });
+  log.add({ t: 'msg', id: 'b', chat: 'me@s.whatsapp.net', fromMe: true, file: 'statement-BETA-2026-11.pdf', caption: 'Statement - BETA - balance AED 1.00' });
+  log.add({ t: 'revoke', id: 'b', chat: 'me@s.whatsapp.net' });
+  assert.deepEqual(statementsToDelete(log.messages('me@s.whatsapp.net', 1000), { chat: 'me@s.whatsapp.net', since: 1000 }).map((m) => m.id), ['a'], 'one deleted already is not tried again');
 });

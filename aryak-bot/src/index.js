@@ -1238,7 +1238,14 @@ async function runStockDiff(chatId) {
     await say(e.paused ? 'QuickBooks is paused by the owner.' : 'The stock difference could not be made now; try again later.');
   } finally { stockDiffRunning = false; }
 }
-const postDocument = async (jid, buf, fileName, caption) => { const r = await sock.sendMessage(jid, { document: buf, mimetype: 'application/pdf', fileName, caption }); if (!r) throw new Error('the document was not sent'); };
+// The PDFs she posts in a PRIVATE chat (the owner's own chat above all), kept by id: WhatsApp gives no list of a chat, and «delete statements today» needs them (the owner, 06/12).
+// A group's are in the raw log already.
+const sentDocs = new RawLog(path.join(config.authDir, 'sentdocs'));
+const postDocument = async (jid, buf, fileName, caption) => {
+  const r = await sock.sendMessage(jid, { document: buf, mimetype: 'application/pdf', fileName, caption });
+  if (!r) throw new Error('the document was not sent');
+  if (!isJidGroup(jid) && r.key?.id) sentDocs.add({ t: 'msg', id: r.key.id, chat: jid, fromMe: true, file: fileName, caption: caption || '' });
+};
 const allGroups = async () => Object.values(await sock.groupFetchAllParticipating()).map((g) => ({ id: g.id, subject: g.subject || '' }));
 const qboChats = new Set(); // private chats of the people the owner authorized: the only extra chats the program may write to
 const qboDesk = new QboDesk({
@@ -1781,20 +1788,24 @@ async function allStatementFlow({ text, say }) {
   return true;
 }
 
-/** «Atossa delete statements today»: her statement PDFs of today in the confirmation group are deleted for everyone, one by one (the owner, 06/12). Her own chat keeps no list of
- * its messages, so what she sent there is not touched: he deletes it on the phone. */
+/** «Atossa delete statements today»: her statement PDFs of today in the confirmation group AND in the owner's own chat are deleted for everyone, one by one (the owner, 06/12).
+ * The group's come from the raw log; the own chat's from the list of her private PDFs (kept since 06/12, so older ones are not there: he deletes those on the phone). */
 async function deleteStatementsToday() {
-  const chat = await findGroupJid(config.confirmGroupName).catch(() => null);
-  if (!chat) return 'The confirmation group was not found; nothing was deleted.';
+  const group = await findGroupJid(config.confirmGroupName).catch(() => null);
+  const own = ownIds()[0];
   const since = Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: config.timezone }).format(new Date()) + 'T00:00:00+04:00');
-  const list = statementsToDelete(rawLog.messages(chat, since), { chat, since });
-  if (!list.length) return 'No statement of mine from today is left in the confirmation group; nothing was deleted.';
-  let done = 0; const failed = [];
-  for (const m of list) {
-    try { await sock.sendMessage(chat, { delete: { remoteJid: chat, fromMe: true, id: m.id } }); done += 1; } catch (e) { failed.push(m.file); logger.warn('delete statement failed: ' + e.message); }
+  const inGroup = group ? statementsToDelete(rawLog.messages(group, since), { chat: group, since }) : [];
+  const inOwn = own ? statementsToDelete(sentDocs.messages(own, since), { chat: own, since }) : [];
+  if (!inGroup.length && !inOwn.length) return 'No statement of mine from today is left in the confirmation group or in your chat; nothing was deleted.' + (group ? '' : ' (The confirmation group was not found.)');
+  const count = { group: 0, own: 0 }; const failed = [];
+  for (const [where, m] of [...inGroup.map((m) => ['group', m]), ...inOwn.map((m) => ['own', m])]) {
+    try {
+      await sock.sendMessage(m.chat, { delete: { remoteJid: m.chat, fromMe: true, id: m.id } }); count[where] += 1;
+      if (where === 'own') sentDocs.add({ t: 'revoke', id: m.id, chat: m.chat }); // not tried again
+    } catch (e) { failed.push(m.file); logger.warn('delete statement failed: ' + e.message); }
     await new Promise((res) => setTimeout(res, 1500));
   }
-  return 'Deleted for everyone in the confirmation group: ' + done + ' statements of today' + (failed.length ? ', ' + failed.length + ' could not be deleted (' + failed.slice(0, 10).join(', ') + ')' : '') + '. The ones in your own chat are not touched: delete them on the phone.';
+  return 'Deleted for everyone: ' + count.group + ' statements of today in the confirmation group, ' + count.own + ' in your own chat' + (failed.length ? '; ' + failed.length + ' could not be deleted (' + failed.slice(0, 10).join(', ') + ')' : '') + '. A statement you forwarded by hand is left.';
 }
 
 /** The answer to a preview («1», «2», «No», with or without «#S5»): true when it was one. [say]: where the answers go; [choicePending]: a numbered customer question waits in this chat (a bare number belongs to it). */
