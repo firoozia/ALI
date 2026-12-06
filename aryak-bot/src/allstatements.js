@@ -50,6 +50,7 @@ export function previewAllText({ id, from, to, rows, total, more = 0 }) {
   const head = `*Statements #${id}* ${dmy(from)} – ${dmy(to)} — ${rows.length} customers with an open account`;
   const lines = rows.map((r, i) => `${i + 1}. ${r.name} — invoiced ${money(r.invoiced)}, received ${money(r.received)}, open ${money(r.open)}`);
   return [head, ...lines, `Total — invoiced ${money(total.invoiced)}, received ${money(total.received)}, open ${money(total.open)}`, ...(more ? [`${more} more customers with an open account are not included (the limit is ${MAX_CUSTOMERS}).`] : []),
+    'They go to the confirmation group (not to the customers): the accountant checks each and sends it.',
     `Reply 1 = Balance forward, 2 = Transaction statement (for all), or No (with #${id} when more than one waits)`].join('\n');
 }
 

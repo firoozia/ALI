@@ -1748,7 +1748,8 @@ const statementRun = ({ name, period, privateJid, say }) => async (style) => {
   await say(y.text);
 };
 
-/** The answer to the preview of ALL statements («1», «2», «No», with or without «#SA1»): the run builds one PDF per customer and sends each to the owner's own chat with a gap. true = it was one. */
+/** The answer to the preview of ALL statements («1», «2», «No», with or without «#SA1»): the run builds one PDF per customer and posts each in the CONFIRMATION group with a gap,
+ * where the accountant checks it and sends it to the customer himself (the owner, 06/12); nothing goes to a customer from here. The summary comes to the owner's chat. true = it was one. */
 async function allStatementFlow({ text, say }) {
   const r = parseAllReply(text);
   if (!r) return false;
@@ -1762,9 +1763,11 @@ async function allStatementFlow({ text, say }) {
   const blocked = qboInvoices.guard(); if (blocked) { await say(blocked); return true; }
   if (allRunning) { await say('A run of all statements is already going on; wait for its summary (the preview stays).'); return true; }
   const p = allPreviews.get(pick); allPreviews.clear(pick);
+  const own = await findGroupJid(config.confirmGroupName).catch(() => null);
+  if (!own) { await say('The confirmation group ("' + config.confirmGroupName + '") was not found: is Atossa a member? Nothing was made; the preview is gone, ask again.'); return true; }
   allRunning = true;
-  const own = ownIds()[0]; const period = { from: p.from, to: p.to, label: p.from.slice(0, 7) };
-  await say('Started: ' + p.rows.length + ' statements (' + (r.style === 'balance' ? 'Balance forward' : 'Transaction statement') + ', ' + p.from.split('-').reverse().join('/') + ' – ' + p.to.split('-').reverse().join('/') + ') to this chat, one every few seconds; a summary follows.');
+  const period = { from: p.from, to: p.to, label: p.from.slice(0, 7) };
+  await say('Started: ' + p.rows.length + ' statements (' + (r.style === 'balance' ? 'Balance forward' : 'Transaction statement') + ', ' + p.from.split('-').reverse().join('/') + ' – ' + p.to.split('-').reverse().join('/') + ') to the confirmation group, one every few seconds, for the accountant to check and send to each customer; a summary follows here.');
   void (async () => {
     let sent = 0; const failed = [];
     try {
@@ -1773,7 +1776,7 @@ async function allStatementFlow({ text, say }) {
         if (i < p.rows.length - 1) await new Promise((res) => setTimeout(res, 5000));
       }
     } finally { allRunning = false; }
-    await say('Done: ' + sent + ' sent, ' + failed.length + ' failed' + (failed.length ? ' (' + failed.slice(0, 15).join(', ') + ')' : '') + '. Nothing was written to QuickBooks.').catch(() => {});
+    await say('Done: ' + sent + ' posted in the confirmation group, ' + failed.length + ' failed' + (failed.length ? ' (' + failed.slice(0, 15).join(', ') + ')' : '') + '. Nothing was sent to a customer; nothing was written to QuickBooks.').catch(() => {});
   })();
   return true;
 }

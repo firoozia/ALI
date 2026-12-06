@@ -63,3 +63,18 @@ test('the wiring: every request origin shows the preview first and builds only a
   const desk = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'qbodesk.js'), 'utf8');
   assert.ok(desk.indexOf('if (preview)') < desk.indexOf('buildStatementData({ ...(await loadCustomerData(this.qbo, found.id))')); // nothing is read or built for a preview
 });
+
+test('all statements go to the confirmation group, never to a customer; the accountant sends them (the owner, 06/12)', async () => {
+  const fs = await import('node:fs');
+  const { previewAllText } = await import('../src/allstatements.js');
+  const index = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+  const fn = index.slice(index.indexOf('async function allStatementFlow'), index.indexOf('async function styleReplyFlow'));
+  assert.match(fn, /const own = await findGroupJid\(config\.confirmGroupName\)/);
+  assert.match(fn, /if \(!own\) \{ await say\('The confirmation group/); // not found: nothing is made, never a fall back to another chat
+  assert.ok(fn.indexOf('if (!own)') < fn.indexOf('allRunning = true'));
+  assert.doesNotMatch(fn, /ownIds\(\)/);
+  const { isStatementFile } = await import('../src/paymentfix.js');
+  assert.ok(isStatementFile('statement-ZETA_TRADING-2026-11.pdf'), 'her own statement in the confirmation group is no payment');
+  const text = previewAllText({ id: 'SA1', from: '2026-11-01', to: '2026-11-30', rows: [{ name: 'ZETA', invoiced: 1, received: 0, open: 1 }], total: { invoiced: 1, received: 0, open: 1 } });
+  assert.match(text, /confirmation group \(not to the customers\)/);
+});
