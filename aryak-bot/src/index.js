@@ -2537,6 +2537,22 @@ async function onDemandInvoiceRun({ doc, reply, where, role, test, hint = '', af
   if (after) await after({ number, customer: read.invoice_customer || inv.customer || '', total: inv.total ?? null, urgent: problems.filter((p) => p.severity !== 'info').length, noOrder: problems.some((p) => p.kind === 'order-note'), points: problems.filter((p) => p.severity !== 'info').map(shortPoint).slice(0, 6) });
 }
 
+/**
+ * His bare answer to a preview of hers that waits for HIM («1» / «2» / «No» to a statement, «Yes» / «No» to an invoice or an edit he asked for) calls her in his own chat
+ * too (live 06/12: «statement hamed trading» got #S1, his «1» eight seconds later was dropped as «does not call her» and no statement came). Nothing waits: the rule of 25/11 as before.
+ */
+function ownerAnswerWaits(text) {
+  const t = String(text || '').trim();
+  if (!t || t.length > 20) return false;
+  if (parseStyleReply(t) && (statementPreviews.openIds('owner').length || allPreviews.openIds().length)) return true;
+  const dec = parseInvoiceCommand(t);
+  if (dec && (dec.type === 'yes' || dec.type === 'no') && !dec.id) {
+    const mineQ = qboInvoices.openIds().some((id) => (Object.values(qboInvoices.store.d.previews).find((p) => p.id === id)?.requester || 'owner') === 'owner');
+    const mineW = invoiceEdits.store.openIds().some((id) => (invoiceEdits.store.get(id)?.requester || 'owner') === 'owner');
+    return mineQ || mineW;
+  }
+  return false;
+}
 async function handleStaffChat(raw, chatId, group, place = {}) {
   const content = normalizeMessageContent(raw.message);
   let audio = config.voiceEnabled ? content?.audioMessage : null;
@@ -2568,7 +2584,7 @@ async function handleStaffChat(raw, chatId, group, place = {}) {
   // one of her codes). A voice note goes on to be written out and is judged by its text (below); a voice yes that runs as typed passes.
   const selfCtx = (content.extendedTextMessage || audio || image || content.documentMessage || content.videoMessage)?.contextInfo || {};
   const repliedToHer = !!selfCtx.stanzaId && (sent.has(selfCtx.stanzaId) || String(textOf(normalizeMessageContent(selfCtx.quotedMessage)) || '').startsWith('🤖'));
-  if (isSelf && !audio && !String(raw.key.id).startsWith('VOICE-') && !looksLikeConnectLine(text || '') && !callsHer({ text, names: config.botNames, repliedToHer })) {
+  if (isSelf && !audio && !String(raw.key.id).startsWith('VOICE-') && !looksLikeConnectLine(text || '') && !callsHer({ text, names: config.botNames, repliedToHer }) && !ownerAnswerWaits(text)) {
     trace(where, 'owner', 'own chat: the message does not call her (no name, no reply to her, no code of hers): no reaction');
     return false;
   }

@@ -29,3 +29,12 @@ test('the approve permission: a colleague decides only what he asked for, his nu
   const q = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'qboinvoice.js'), 'utf8');
   assert.match(q, /if \(approver !== 'owner' && p\.requester !== approver\) return/);
 });
+
+test('in his own chat a bare «1» / «2» / «Yes» to a preview of hers that waits for him calls her (live 06/12: «1» to #S1 was dropped)', () => {
+  const index = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'index.js'), 'utf8');
+  assert.match(index, /!callsHer\(\{ text, names: config\.botNames, repliedToHer \}\) && !ownerAnswerWaits\(text\)\) \{\n    trace\(where, 'owner', 'own chat: the message does not call her/);
+  const fn = index.slice(index.indexOf('function ownerAnswerWaits'), index.indexOf('async function handleStaffChat'));
+  assert.match(fn, /statementPreviews\.openIds\('owner'\)\.length \|\| allPreviews\.openIds\(\)\.length/, 'a statement of his waits');
+  assert.match(fn, /t\.length > 20\) return false/, 'only a short answer, never any message');
+  assert.match(fn, /=== 'owner'/, 'only previews he asked for, never a colleague\'s');
+});
