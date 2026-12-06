@@ -349,3 +349,16 @@ test('the phone on the statement drops the quote a spreadsheet import left in Qu
   const d = buildStatementData({ company: { CompanyName: 'Made Up Co', Country: 'AE' }, customer: { DisplayName: 'ZETA', Balance: 0, PrimaryPhone: { FreeFormNumber: "'0500000000" } }, today: '2026-12-06' });
   assert.equal(d.customer.phone, '0500000000');
 });
+
+test('the transaction statement of a past month counts as received only what was paid by its end (the owner, 06/12: a 5 December payment showed in November)', () => {
+  const inv = (id, date, total, balance) => ({ Id: id, DocNumber: `inv-${id}`, TxnDate: date, DueDate: date, TotalAmt: total, Balance: balance });
+  const pay = (date, amount, links) => ({ TxnDate: date, TotalAmt: amount, UnappliedAmt: 0, Line: links.map(([id, a]) => ({ Amount: a, LinkedTxn: [{ TxnId: id, TxnType: 'Invoice' }] })) });
+  const base = { company: { CompanyName: 'Made Up Co', Country: 'AE' }, customer: { DisplayName: 'ZETA', Balance: 50 },
+    invoices: [inv('1', '2026-11-08', 100, 0), inv('2', '2026-11-30', 300, 0), inv('3', '2026-11-20', 50, 50)],
+    payments: [pay('2026-11-09', 100, [['1', 100]]), pay('2026-12-05', 300, [['2', 300]])] };
+  const nov = buildStatementData({ ...base, today: '2026-12-06', from: '2026-11-01', to: '2026-11-30' });
+  assert.deepEqual(nov.txn.map((r) => [r.ref, r.amount, r.received]), [['inv-1', 10000, 10000], ['inv-3', 5000, 0], ['inv-2', 30000, 0]]);
+  assert.equal(nov.closing, 35000, 'the balance at 30/11 still owes the 300 paid in December');
+  const now = buildStatementData({ ...base, today: '2026-12-06', from: '2026-11-01', to: '2026-12-06' });
+  assert.deepEqual(now.txn.map((r) => r.received), [10000, 0, 30000], 'a period that ends today: everything paid so far');
+});

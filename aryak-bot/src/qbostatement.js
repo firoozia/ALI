@@ -53,6 +53,9 @@ export function buildStatementData({ company, customer, preferences = null, invo
     : 0;
   const closing = closingNow - after;
   const inPeriod = (t) => { const d = dayNum(t.TxnDate); return d >= start && d <= end; };
+  const paidAfter = new Map(); // invoice id -> fils paid on it AFTER the end of the period (the payment lines linked to it, dated later)
+  for (const p of payments) { if (dayNum(p.TxnDate) <= end) continue; for (const l of p.Line || []) for (const lt of l.LinkedTxn || []) if (lt.TxnType === 'Invoice') paidAfter.set(String(lt.TxnId), (paidAfter.get(String(lt.TxnId)) || 0) + fils(l.Amount)); }
+  const receivedBy = (t) => Math.max(0, fils(t.TotalAmt) - fils(t.Balance) - (paidAfter.get(String(t.Id)) || 0)); // paid so far, less what came after the end
   const lines = [
     ...invoices.filter(inPeriod).map((t) => ({ date: t.TxnDate, type: 'Invoice', ref: t.DocNumber || '', due: t.DueDate || '', amount: fils(t.TotalAmt), memo: statementMemo(t.PrivateNote) })),
     ...payments.filter(inPeriod).map((t) => ({ date: t.TxnDate, type: 'Payment', ref: t.PaymentRefNum || t.DocNumber || '', due: '', amount: -fils(t.TotalAmt) })),
@@ -81,7 +84,10 @@ export function buildStatementData({ company, customer, preferences = null, invo
     company: { name: company?.CompanyName || company?.LegalName || '', lines: addr(company?.CompanyAddr), email: company?.Email?.Address || '', web: company?.WebAddr?.URI || '' },
     customer: { name: customer?.DisplayName || customer?.CompanyName || '', lines: addr(customer?.BillAddr), phone: String(customer?.PrimaryPhone?.FreeFormNumber || customer?.Mobile?.FreeFormNumber || '').replace(/^['‘’`]+/, '').trim() }, // «'0505…»: the quote a spreadsheet import left in QuickBooks is not printed (06/12)
     // the QuickBooks app's transaction statement: one row per invoice dated in the period, its total and what was received on it so far
-    txn: invoices.filter(inPeriod).map((t) => ({ date: t.TxnDate, ref: t.DocNumber || '', amount: fils(t.TotalAmt), received: fils(t.TotalAmt) - fils(t.Balance), memo: statementMemo(t.PrivateNote) }))
+    // RECEIVED is what was paid by the end of the period (the owner, 06/12: a November statement showed a payment of 5 December as received, while the
+    // balance-forward statement of the same month rightly still owed it): paid so far less the payment lines linked to the invoice dated after the end;
+    // a period that ends today is what was paid so far
+    txn: invoices.filter(inPeriod).map((t) => ({ date: t.TxnDate, ref: t.DocNumber || '', amount: fils(t.TotalAmt), received: historical ? receivedBy(t) : fils(t.TotalAmt) - fils(t.Balance), memo: statementMemo(t.PrivateNote) }))
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0)),
     today, start: startIso, periodEnd: new Date(end * DAY).toISOString().slice(0, 10), historical, currency, opening, lines, closing, ageing, credit, openItems,
     ageingTotal: Object.values(ageing).reduce((s, v) => s + v, 0) + credit,
