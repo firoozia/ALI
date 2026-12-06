@@ -79,7 +79,7 @@ export function buildStatementData({ company, customer, preferences = null, invo
   const qbBalance = customer?.Balance === undefined ? null : fils(customer.Balance);
   return {
     company: { name: company?.CompanyName || company?.LegalName || '', lines: addr(company?.CompanyAddr), email: company?.Email?.Address || '', web: company?.WebAddr?.URI || '' },
-    customer: { name: customer?.DisplayName || customer?.CompanyName || '', lines: addr(customer?.BillAddr), phone: customer?.PrimaryPhone?.FreeFormNumber || customer?.Mobile?.FreeFormNumber || '' },
+    customer: { name: customer?.DisplayName || customer?.CompanyName || '', lines: addr(customer?.BillAddr), phone: String(customer?.PrimaryPhone?.FreeFormNumber || customer?.Mobile?.FreeFormNumber || '').replace(/^['‘’`]+/, '').trim() }, // «'0505…»: the quote a spreadsheet import left in QuickBooks is not printed (06/12)
     // the QuickBooks app's transaction statement: one row per invoice dated in the period, its total and what was received on it so far
     txn: invoices.filter(inPeriod).map((t) => ({ date: t.TxnDate, ref: t.DocNumber || '', amount: fils(t.TotalAmt), received: fils(t.TotalAmt) - fils(t.Balance), memo: statementMemo(t.PrivateNote) }))
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0)),

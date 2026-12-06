@@ -344,3 +344,8 @@ test('the statement shows the LPO of an invoice (its statement memo) and never A
     assert.match(pdf, /Invoice No\.inv-1 - LPO 468/, style); assert.match(pdf, /Invoice No\.inv-2 - LPO 470/, style); assert.doesNotMatch(pdf, /Atossa Q5/, style);
   }
 });
+
+test('the phone on the statement drops the quote a spreadsheet import left in QuickBooks (a quote before 0505…, live 06/12)', () => {
+  const d = buildStatementData({ company: { CompanyName: 'Made Up Co', Country: 'AE' }, customer: { DisplayName: 'ZETA', Balance: 0, PrimaryPhone: { FreeFormNumber: "'0500000000" } }, today: '2026-12-06' });
+  assert.equal(d.customer.phone, '0500000000');
+});
