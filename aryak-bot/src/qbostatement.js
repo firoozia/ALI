@@ -20,6 +20,15 @@ export function money(f) {
   return f < 0 ? `-${s}` : s;
 }
 
+/**
+ * The statement memo of an invoice (QuickBooks' «Statement memo» = PrivateNote) as the customer may read it: the office's «LPO 468». Atossa's own mark
+ * («Atossa Q12 M») is never printed (the owner, 06/12: the LPO recorded for the customer was not in the statement).
+ */
+export function statementMemo(note) {
+  return String(note || '').split(/\s*\|\s*|\n+/).map((s) => s.trim()).filter((s) => s && !/^Atossa\s+Q\d+\b/i.test(s)).join(' ').replace(/\s+/g, ' ').trim().slice(0, 28);
+}
+const withMemo = (desc, memo) => (memo ? `${desc} - ${memo}` : desc);
+
 const addr = (a) => (a ? [a.Line1, a.Line2, a.Line3, [a.City, a.CountrySubDivisionCode].filter(Boolean).join(' '), a.Country].filter(Boolean) : []);
 
 /**
@@ -45,7 +54,7 @@ export function buildStatementData({ company, customer, preferences = null, invo
   const closing = closingNow - after;
   const inPeriod = (t) => { const d = dayNum(t.TxnDate); return d >= start && d <= end; };
   const lines = [
-    ...invoices.filter(inPeriod).map((t) => ({ date: t.TxnDate, type: 'Invoice', ref: t.DocNumber || '', due: t.DueDate || '', amount: fils(t.TotalAmt) })),
+    ...invoices.filter(inPeriod).map((t) => ({ date: t.TxnDate, type: 'Invoice', ref: t.DocNumber || '', due: t.DueDate || '', amount: fils(t.TotalAmt), memo: statementMemo(t.PrivateNote) })),
     ...payments.filter(inPeriod).map((t) => ({ date: t.TxnDate, type: 'Payment', ref: t.PaymentRefNum || t.DocNumber || '', due: '', amount: -fils(t.TotalAmt) })),
     ...credits.filter(inPeriod).map((t) => ({ date: t.TxnDate, type: 'Credit memo', ref: t.DocNumber || '', due: '', amount: -fils(t.TotalAmt) })),
   ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.type < b.type ? -1 : 1));
@@ -72,7 +81,7 @@ export function buildStatementData({ company, customer, preferences = null, invo
     company: { name: company?.CompanyName || company?.LegalName || '', lines: addr(company?.CompanyAddr), email: company?.Email?.Address || '', web: company?.WebAddr?.URI || '' },
     customer: { name: customer?.DisplayName || customer?.CompanyName || '', lines: addr(customer?.BillAddr), phone: customer?.PrimaryPhone?.FreeFormNumber || customer?.Mobile?.FreeFormNumber || '' },
     // the QuickBooks app's transaction statement: one row per invoice dated in the period, its total and what was received on it so far
-    txn: invoices.filter(inPeriod).map((t) => ({ date: t.TxnDate, ref: t.DocNumber || '', amount: fils(t.TotalAmt), received: fils(t.TotalAmt) - fils(t.Balance) }))
+    txn: invoices.filter(inPeriod).map((t) => ({ date: t.TxnDate, ref: t.DocNumber || '', amount: fils(t.TotalAmt), received: fils(t.TotalAmt) - fils(t.Balance), memo: statementMemo(t.PrivateNote) }))
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0)),
     today, start: startIso, periodEnd: new Date(end * DAY).toISOString().slice(0, 10), historical, currency, opening, lines, closing, ageing, credit, openItems,
     ageingTotal: Object.values(ageing).reduce((s, v) => s + v, 0) + credit,
@@ -137,12 +146,12 @@ function layoutSpec(data, style) {
     const rows = [{ date: dmy(data.start), desc: 'Balance forward', c3: '', c4: money(data.opening) }];
     for (const l of data.lines) {
       const ref = l.ref ? String(l.ref) : '';
-      const desc = l.type === 'Invoice' ? 'Invoice No.' + ref : l.type === 'Payment' ? 'Payment' + (ref ? ' ' + ref : '') : 'Credit memo' + (ref ? ' No.' + ref : '');
+      const desc = l.type === 'Invoice' ? withMemo('Invoice No.' + ref, l.memo) : l.type === 'Payment' ? 'Payment' + (ref ? ' ' + ref : '') : 'Credit memo' + (ref ? ' No.' + ref : '');
       rows.push({ date: dmy(l.date), desc, c3: money(l.amount), c4: money(l.balance) });
     }
     return { heads: ['DATE', 'DESCRIPTION', 'AMOUNT', 'BALANCE'], rows, totals: [['BALANCE DUE', cur + money(data.closing)]], empty: '' };
   }
-  const rows = data.txn.map((r) => ({ date: dmy(r.date), desc: 'Invoice No.' + r.ref, c3: money(r.amount), c4: money(r.received) }));
+  const rows = data.txn.map((r) => ({ date: dmy(r.date), desc: withMemo('Invoice No.' + r.ref, r.memo), c3: money(r.amount), c4: money(r.received) }));
   const amount = data.txn.reduce((n, r) => n + r.amount, 0); const received = data.txn.reduce((n, r) => n + r.received, 0);
   return { heads: ['DATE', 'DESCRIPTION', 'AMOUNT', 'RECEIVED'], rows, totals: [['TOTAL AMOUNT', cur + money(amount)], ['TOTAL RECEIVED', cur + money(received)]], empty: 'No invoice dated in this period.' };
 }
@@ -197,7 +206,7 @@ export function drawStatement(data, { sandbox = false, logo = null, style = 'tra
     if (idx === 0) { head(); yy = band(blk.bandY); } else yy = band(60);
     for (const r of chunk) {
       pdf.text(cx.date, yy, r.date, { size: 9 });
-      pdf.text(cx.desc, yy, r.desc.slice(0, 40), { size: 9 });
+      pdf.text(cx.desc, yy, r.desc.slice(0, 48), { size: 9 });
       if (r.c3) pdf.text(cx.c3, yy, r.c3, { size: 9, align: 'right' });
       pdf.text(cx.c4, yy, r.c4, { size: 9, align: 'right' });
       yy += rowH;

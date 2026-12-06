@@ -1463,7 +1463,7 @@ export class QboInvoiceDesk {
       ...(p.docNumber ? { DocNumber: p.docNumber } : {}),
       TxnDate: this.today(),
       GlobalTaxCalculation: 'TaxExcluded',
-      PrivateNote: `Atossa ${p.id}${p.requester && p.requester !== 'owner' ? ` ${this.markOf(p.requester) || p.requester}` : ''}`, // who asked: nothing = the owner, else the colleague's letter (M, A …; the owner, 05/12), else his number
+      PrivateNote: `Atossa ${p.id}${p.requester && p.requester !== 'owner' ? ` ${this.markOf(p.requester) || p.requester}` : ''}${p.po ? ` | LPO ${p.po}` : ''}`, // the customer's LPO also in the statement memo, where the statement shows it (the owner, 06/12) // who asked: nothing = the owner, else the colleague's letter (M, A …; the owner, 05/12), else his number
       ...(memo ? { CustomerMemo: { value: memo } } : {}),
       ...(terms ? { SalesTermRef: { value: terms } } : {}),
       ...(defaults.template ? { TemplateRef: { value: defaults.template } } : {}),

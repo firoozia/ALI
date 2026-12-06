@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Qbo, QboError } from '../src/qbo.js';
 import { MiniPdf, textWidth } from '../src/minipdf.js';
-import { buildStatementData, money, statementPdf } from '../src/qbostatement.js';
+import { buildStatementData, money, statementPdf, statementMemo } from '../src/qbostatement.js';
 import { QboDesk, QboMap, MAX_ALL, matchOne, parseQboCommand, pickTestGroup } from '../src/qbodesk.js';
 import { Aliases } from '../src/aliases.js';
 import { CustomerGroups } from '../src/customergroups.js';
@@ -326,4 +326,21 @@ test('the new settings are in the startup script and the example file; QuickBook
   assert.ok(/QBO_WRITE=off/.test(example));
   const cfg = fs.readFileSync(path.join(root, 'src', 'config.js'), 'utf8');
   assert.match(cfg, /qboWrite: \/\^\(1\|true\|on\|yes\)\$\/i\.test\(\(env\.QBO_WRITE \|\| ''\)\.trim\(\)\)/); // anything but an explicit on is off
+});
+
+test('the statement shows the LPO of an invoice (its statement memo) and never Atossa\'s own mark (the owner, 06/12)', () => {
+  assert.equal(statementMemo('LPO 468'), 'LPO 468');
+  assert.equal(statementMemo('Atossa Q12 M'), '');
+  assert.equal(statementMemo('Atossa Q12 M | LPO 470'), 'LPO 470');
+  assert.equal(statementMemo('Atossa Q3'), '');
+  assert.equal(statementMemo(''), '');
+  const inv = (doc, date, total, note) => ({ Id: doc, DocNumber: doc, TxnDate: date, DueDate: date, TotalAmt: total, Balance: total, PrivateNote: note });
+  const data = buildStatementData({ company: { CompanyName: 'Made Up Co', Country: 'AE' }, customer: { DisplayName: 'ZETA TRADING', Balance: 300 },
+    invoices: [inv('inv-1', '2026-11-16', 100, 'LPO 468'), inv('inv-2', '2026-11-20', 200, 'Atossa Q5 M | LPO 470')], today: '2026-12-06' });
+  assert.deepEqual(data.txn.map((r) => r.memo), ['LPO 468', 'LPO 470']);
+  assert.deepEqual(data.lines.map((l) => l.memo), ['LPO 468', 'LPO 470']);
+  for (const style of ['transaction', 'balance']) {
+    const pdf = statementPdf(data, { style }).toString('latin1');
+    assert.match(pdf, /Invoice No\.inv-1 - LPO 468/, style); assert.match(pdf, /Invoice No\.inv-2 - LPO 470/, style); assert.doesNotMatch(pdf, /Atossa Q5/, style);
+  }
 });
