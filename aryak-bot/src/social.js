@@ -5,7 +5,7 @@
 //   3. the first look at the accounts only marks what is there as seen (old comments are never brought up again).
 // The comments and messages are read by polling (no public web address is needed); a failing source is reported, never fatal.
 
-import { canBalance, filmClass, ruleFaults, balanceLine, mendChoice } from './designrules.js';
+import { canBalance, filmClass, ruleFaults, balanceLine, mendChoice, sameName } from './designrules.js';
 import { ROOMS, countTurn, nextTurn, roomKey, styleLine, turnBrief } from './roomround.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1009,7 +1009,7 @@ export class SocialDesk {
     const d = this.store.d;
     // the round of colours (the owner, 23/11: «no colour comes back until every colour has been shown once»): the designer sees only the
     // films not shown yet in this round; near its end (fewer than ROUND_TAIL left) she sees them all and must use the ones still owed
-    const round = this.colourRound();
+    const round = { fresh: this.unseenFilms(code) }; // not shown yet, and no name shown yet while they can still make a design (07/12)
     // the balance (one dark, one mid, one light, at most one wood or stone) needs two solids a design and there are fewer solids than woods and
     // stones: when the fresh films cannot give it any more, the solids come back beside them; a wood or a stone never does before the round ends (02/12)
     const classed = round.fresh.some((k) => this.filmClass(k));
@@ -1026,7 +1026,7 @@ export class SocialDesk {
       want && classed && own.length < 2 ? `\nThe balance of the films, checked by code (a plan without it is refused): ${balanceLine(want)}` : '',
       own.length < 2 ? '\nNever two films of one name in a design (the owner, 07/12: «Petrol blue» and «Petrol blue solid», «Greige oak» and «Whitewashed greige oak» are one name), checked by code.' : '',
       only?.length ? '' : tail ? (round.fresh.length ? `\nThese films have not been shown yet in this round of the catalogue: ${round.fresh.join(', ')}. Use at least one of them, as many as fit the design.` : '')
-        : '\nThe list holds only the films not shown yet in this round of the catalogue (the owner: every colour once before any comes back); choose only from it.',
+        : '\nThe list holds only the films not shown yet in this round of the catalogue (the owner: every colour once before any comes back), and none whose name was already shown in it (the owner, 07/12: «Greige oak» in one video, «Whitewashed greige oak» in the next); choose only from it.',
       !inspiration && this.recentCompositions() ? `\nYour recent compositions (never repeat them):\n${this.recentCompositions()}` : '', // a design from his picture follows it, never «novelty» (the owner, 19/11)
       (d.taste || []).length ? `\nThe owner's notes on your earlier proposals (follow them):\n${d.taste.slice(-15).map((x) => `- ${x.text}`).join('\n')}` : '',
       this.todayTrends() ? `\nToday's notes from the world's design press (your own research this morning):\n${this.todayTrends()}` : '',
@@ -1108,7 +1108,7 @@ export class SocialDesk {
     // cannot tell apart (Gemini, 22/11) go back once
     const named = [...new Set([code, ...this.codesIn(note).map((c) => c.code)].filter(Boolean))];
     const want = Math.min(two ? 2 : 3, Object.keys(all).length);
-    const fresh = this.colourRound().fresh;
+    const fresh = this.unseenFilms(code);
     const turn = nextTurn(this.store.d, { note: said3, photo: !!inspiration, pillar }); // the room and the style take turns, as the colours do (03/12)
     let best = null; let faults = []; let more = ''; let only = null;
     for (let i = 0; i < 3; i++) {
@@ -1999,6 +1999,18 @@ export class SocialDesk {
     kept.used = [...new Set([...kept.used, ...codes])];
     if (r.total && r.fresh.every((k) => kept.used.includes(k))) Object.assign(kept, { n: kept.n + 1, used: [], at: this.now() }); // every colour shown: the next round
     this.store.save();
+  }
+  /** The films a design chooses from (the owner, 07/12: «Greige oak» in one video and «Whitewashed greige oak» in the next): the colours not
+   * shown yet in this round whose name was not shown in it either. When they can no longer give a design (the balance, or ROUND_TAIL films),
+   * every colour not shown yet comes back, so the round still ends with every colour shown once. */
+  unseenFilms(code = '') {
+    const all = this.catalog();
+    const { fresh } = this.colourRound();
+    const shown = (this.store.d.colourRound?.used || []).map((k) => all[k]?.name).filter(Boolean);
+    const open = fresh.filter((k) => !shown.some((n) => sameName(n, all[k]?.name)));
+    if (open.length === fresh.length) return fresh;
+    const enough = fresh.some((k) => this.filmClass(k)) ? canBalance(open, { must: code, classOf: this.filmClass }) : open.length >= ROUND_TAIL;
+    return enough ? open : fresh;
   }
   /** The round of colours (the owner, 23/11): { n, shown, total, fresh: the codes not shown yet in this round }. */
   colourRound() {

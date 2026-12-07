@@ -142,3 +142,24 @@ test("never two films of one name in a design (the owner, 07/12: «petrol blue»
   assert.deepEqual(m.keep, ["A", "C"]);
   assert.deepEqual(m.need, [{ value: "mid", codes: ["D"] }], "the twin of a kept film is never offered");
 });
+
+test('a name shown in the round waits like a shown colour, until the films of new names cannot make a design (the owner, 07/12)', async () => {
+  const cat = fs.mkdtempSync(path.join(os.tmpdir(), 'names-'));
+  const names = { HZ804: 'Greige oak', 212: 'Espresso', HZ818: 'Ice white', HZ803: 'Whitewashed greige oak', 216: 'Sage green', 205: 'Graphite grey', 213: 'Petrol blue' };
+  fs.writeFileSync(path.join(cat, 'catalog.json'), JSON.stringify(Object.fromEntries(Object.entries(names).map(([c, name]) => [c, { file: `${c}.jpg`, catalogue: 'T', look: `look ${c}`, name }]))));
+  for (const c of Object.keys(names)) fs.writeFileSync(path.join(cat, `${c}.jpg`), await sharp({ create: { width: 60, height: 60, channels: 3, background: { r: 90, g: 90, b: 90 } } }).jpeg().toBuffer());
+  const asks = [];
+  const d = new SocialDesk({ client: { hasFb: false, hasIg: false }, store: new SocialStore(''), catalogDir: cat, cfg: { designMode: 'gemini' }, imager: { enabled: false },
+    write: async (r) => { if (r.kind === 'design-plan') asks.push(r); return '[]'; } });
+  d.ensureNames = async () => 0; d.researchTrends = async () => 0; d.challenge = async () => [];
+  d.store.d.colourRound = { n: 1, used: ['HZ804'], at: 0 };
+  assert.ok(d.colourRound().fresh.includes('HZ803'), 'it is still owed in the round');
+  assert.ok(!d.unseenFilms().includes('HZ803'), '«Greige oak» was shown: «Whitewashed greige oak» waits');
+  await d.designPlan({});
+  assert.ok(!/^HZ803:/m.test(asks[0].prefix), 'not on the designer\'s list');
+  assert.match(asks[0].text, /none whose name was already shown/);
+  d.store.d.colourRound.used.push('212', '213'); // no dark film of a new name is left: it comes back, so the round can still end
+  assert.ok(d.unseenFilms().includes('HZ803'));
+  d.store.d.colourRound.used = ['216'];
+  assert.deepEqual(d.unseenFilms(), d.colourRound().fresh, 'no name shown twice: the list is the round itself');
+});
