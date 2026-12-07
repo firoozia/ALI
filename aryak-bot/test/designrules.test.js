@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { balanceLine, canBalance, filmClass, mendChoice, ruleFaults } from '../src/designrules.js';
+import { balanceLine, canBalance, filmClass, mendChoice, ruleFaults, sameName } from '../src/designrules.js';
 import { SocialDesk, SocialStore } from '../src/social.js';
 
 const sharp = (await import('sharp')).default;
@@ -60,7 +60,7 @@ test('a plan that breaks a rule goes back with its fault; a good one is sent', a
   assert.deepEqual(r.swatches.map((s) => s.code), ['HZ804', '212', 'HZ818']);
   assert.equal(asks.length, 2);
   assert.match(asks[1].text, /must be corrected: [\s\S]*at most one wood or stone[\s\S]*only on vertical fronts/);
-  assert.match(asks[0].prefix, /HZ804: look HZ804 \[T\] \(mid, wood\)/, 'the designer sees each film\'s light value and kind');
+  assert.match(asks[0].prefix, /HZ804: look HZ804 \[T\] \(mid, wood\), name «Film HZ804»/, 'the designer sees each film\'s light value and kind');
 });
 
 test('three broken plans: nothing is sent and no colour joins the round', async () => {
@@ -120,4 +120,25 @@ test('a designer who always chooses badly still gives a right trio, at every poi
       assert.deepEqual(ruleFaults({ films: trio.map((c, i) => on(c, `s${i}`)) }), [], trio.join());
     }
   }
+});
+
+test("never two films of one name in a design (the owner, 07/12: «petrol blue» twice)", () => {
+  assert.ok(sameName("Petrol blue solid", "Petrol blue"), "a finish word does not make a new name");
+  assert.ok(sameName("Greige oak", "Whitewashed greige oak"), "the shorter name inside the longer one");
+  assert.ok(sameName("Grey taupe", "Taupe grey"));
+  assert.ok(!sameName("Light grey", "Dark grey"), "one shared word is not one name");
+  assert.ok(!sameName("Greige", "Greige oak"), "a one-word name inside a longer one is not enough");
+  assert.ok(!sameName("", "Greige oak"));
+  assert.ok(!sameName("decorative film", "Decorative film"), "a film with no name yet is no twin");
+  assert.ok(!sameName("Film HZ804", "Film HZ803"));
+  const cls = { A: { value: "dark", solid: true }, B: { value: "mid", solid: true }, C: { value: "light", solid: true }, D: { value: "mid", solid: true } };
+  const classOf = (k) => cls[k] || null;
+  const names = { A: "Petrol blue", B: "Petrol blue solid", C: "Arctic white", D: "Stone grey" };
+  const film = (code, where) => ({ code, where, name: names[code] });
+  assert.match(ruleFaults({ films: [film("A", "a"), film("B", "b"), film("C", "c")], classOf }).join(), /have one name/);
+  assert.deepEqual(ruleFaults({ films: [film("A", "a"), film("D", "b"), film("C", "c")], classOf }), []);
+  assert.deepEqual(ruleFaults({ films: [film("A", "a"), film("B", "b"), film("C", "c")], named: ["A", "B"], classOf }), [], "the films he names himself are his");
+  const m = mendChoice({ codes: ["A", "B", "C"], pool: ["A", "B", "C", "D"], classOf, nameOf: (k) => names[k] });
+  assert.deepEqual(m.keep, ["A", "C"]);
+  assert.deepEqual(m.need, [{ value: "mid", codes: ["D"] }], "the twin of a kept film is never offered");
 });

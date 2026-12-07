@@ -1021,9 +1021,10 @@ export class SocialDesk {
     const pool = only?.length ? only.filter((k) => all[k]) : whole;
     // in groups by light value and kind, so that one of each is easily chosen (03/12); a code not classed yet comes last
     const rank = (k) => { const c = this.filmClass(k); return c ? ['dark', 'mid', 'light'].indexOf(c.value) * 2 + (c.solid ? 0 : 1) : 9; };
-    const films = ['The films (code: look [catalogue]):', ...[...pool].sort((x, y) => rank(x) - rank(y)).map((k) => `${k}: ${all[k].look || all[k].kind || 'decorative film'} [${all[k].catalogue || ''}]${this.filmClass(k) ? ` (${this.filmClass(k).value}, ${this.filmClass(k).kind})` : ''}`)].join('\n');
+    const films = ['The films (code: look [catalogue]):', ...[...pool].sort((x, y) => rank(x) - rank(y)).map((k) => `${k}: ${all[k].look || all[k].kind || 'decorative film'} [${all[k].catalogue || ''}]${this.filmClass(k) ? ` (${this.filmClass(k).value}, ${this.filmClass(k).kind})` : ''}${all[k].name ? `, name «${all[k].name}»` : ''}`)].join('\n');
     const text = [
       want && classed && own.length < 2 ? `\nThe balance of the films, checked by code (a plan without it is refused): ${balanceLine(want)}` : '',
+      own.length < 2 ? '\nNever two films of one name in a design (the owner, 07/12: «Petrol blue» and «Petrol blue solid», «Greige oak» and «Whitewashed greige oak» are one name), checked by code.' : '',
       only?.length ? '' : tail ? (round.fresh.length ? `\nThese films have not been shown yet in this round of the catalogue: ${round.fresh.join(', ')}. Use at least one of them, as many as fit the design.` : '')
         : '\nThe list holds only the films not shown yet in this round of the catalogue (the owner: every colour once before any comes back); choose only from it.',
       !inspiration && this.recentCompositions() ? `\nYour recent compositions (never repeat them):\n${this.recentCompositions()}` : '', // a design from his picture follows it, never «novelty» (the owner, 19/11)
@@ -1117,7 +1118,7 @@ export class SocialDesk {
       const t = twinFilms(f);
       const bad = ruleFaults({ films: f, want, fresh, named, classOf: this.filmClass });
       // a wrong balance: the films that fit stay and the list is only what fits beside them; the last time it is exactly the films to use (03/12)
-      const mend = bad.length && named.length < 2 && f.length && f.every((x) => this.filmClass(x.code)) ? mendChoice({ codes: f.map((x) => x.code), pool: Object.keys(all).filter((k) => fresh.includes(k) || named.includes(k) || this.filmClass(k)?.solid), fresh, named, want, classOf: this.filmClass }) : null;
+      const mend = bad.length && named.length < 2 && f.length && f.every((x) => this.filmClass(x.code)) ? mendChoice({ codes: f.map((x) => x.code), pool: Object.keys(all).filter((k) => fresh.includes(k) || named.includes(k) || this.filmClass(k)?.solid), fresh, named, want, classOf: this.filmClass, nameOf: (k) => all[k]?.name || '' }) : null;
       if (turn.sure && roomKey(p.room) !== turn.room) bad.push(`the room must be: ${ROOMS[turn.room].en} (now: ${p.room || 'none'})`);
       if (!bad.length && (!best || t.length < best.twins.length)) best = { plan: p, films: f, twins: t };
       if (best && (!best.twins.length || i)) break;

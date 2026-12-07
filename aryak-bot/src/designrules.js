@@ -10,6 +10,19 @@ export function filmClass(code) {
   return c ? { value: c[0], solid: c[1] === 'solid colour', kind: c[1] } : null;
 }
 
+/** The words of a film's name that say what it is, finish words left out: «Petrol blue solid» and «Petrol blue» are one name. */
+const FINISH = /\b(solid|matte?|super|high|gloss(?:y)?|colou?r|plain|uni|textured?|decorative|film|finish)\b/gi;
+export const nameWords = (name) => String(name || '').toLowerCase().replace(FINISH, ' ').split(/[^a-z0-9]+/).filter(Boolean); // «decorative film» (no name yet) has no words, so it is never a twin
+/** Two films of one name (the owner, 07/12: «petrol blue» twice in one design): the same words, or every word of the shorter name (two words
+ * at least) inside the longer one («Greige oak» and «Whitewashed greige oak»). «Light grey» and «Dark grey» are two names. */
+export function sameName(a, b) {
+  const x = nameWords(a); const y = nameWords(b);
+  if (!x.length || !y.length) return false;
+  const [s, l] = x.length <= y.length ? [x, y] : [y, x];
+  if (s.length === l.length) return s.every((w) => l.includes(w)) && l.every((w) => s.includes(w));
+  return s.length >= 2 && s.every((w) => l.includes(w));
+}
+
 const VALUES = ['dark', 'mid', 'light'];
 /** Can one dark, one mid and one light film, at most one of them wood or stone, be chosen from [codes] with every code of [must] kept in mind? */
 export function canBalance(codes, { must = '', classOf = filmClass } = {}) {
@@ -30,16 +43,17 @@ export const balanceLine = (want = 3) => (want === 2
 
 /** Her broken choice, put right by code (03/12): the films that fit are kept in her order (the owner's own first), and for each light value
  * still missing the solids she may choose from. { keep: [codes], need: [{ value, codes }] }, or null when the list cannot give it. */
-export function mendChoice({ codes, pool, fresh = [], named = [], want = 3, classOf = filmClass }) {
+export function mendChoice({ codes, pool, fresh = [], named = [], want = 3, classOf = filmClass, nameOf = () => '' }) {
   const keep = []; const values = new Set(); let grain = false;
+  const twin = (k) => keep.some((x) => sameName(nameOf(x), nameOf(k))); // never a second film of one name (07/12)
   for (const k of [...codes.filter((c) => named.includes(c)), ...codes.filter((c) => !named.includes(c))]) {
     const c = classOf(k);
-    if (!c || keep.length === want || values.has(c.value) || (!c.solid && grain)) continue;
+    if (!c || keep.length === want || values.has(c.value) || (!c.solid && grain) || twin(k)) continue;
     keep.push(k); values.add(c.value); grain = grain || !c.solid;
   }
   const need = [];
   for (const value of VALUES.filter((v) => !values.has(v)).slice(0, want - keep.length)) {
-    const here = pool.filter((k) => !keep.includes(k) && classOf(k)?.value === value);
+    const here = pool.filter((k) => !keep.includes(k) && classOf(k)?.value === value && !twin(k));
     const solids = here.filter((k) => classOf(k).solid);
     const unseen = solids.filter((k) => fresh.includes(k));
     const woods = grain ? [] : here.filter((k) => !classOf(k).solid && fresh.includes(k)); // only woods left unseen: one of them, before a solid comes back
@@ -69,6 +83,11 @@ export function ruleFaults({ films, want = 3, fresh = null, named = [], classOf 
     if (new Set(values).size !== values.length) out.push(films.length === 3 ? `one film must be dark, one mid and one light (now: ${values.join(', ')})` : `the two films must differ in light value (now: ${values.join(', ')})`);
     const grain = films.filter((f, i) => !cls[i].solid).map((f) => f.code);
     if (grain.length > 1) out.push(`at most one wood or stone film beside solid colours (now: ${grain.join(', ')})`);
+  }
+  if (named.length < 2) {
+    for (let i = 0; i < films.length; i++) for (let j = i + 1; j < films.length; j++) {
+      if (sameName(films[i].name, films[j].name)) out.push(`films ${films[i].code} («${films[i].name}») and ${films[j].code} («${films[j].name}») have one name: never two films of one name in a design, choose films with different names`);
+    }
   }
   if (fresh?.length && !named.length && !films.some((f) => fresh.includes(f.code))) out.push('use at least one film that has not been shown in this round');
   const where = films.map((f) => String(f.where || '').toLowerCase().replace(/\s+/g, ' ').trim());
