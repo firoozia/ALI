@@ -85,17 +85,17 @@ fun HomeScreen(nav: NavController) {
     val snackbar = remember { SnackbarHostState() }
     val prefs = Graph.prefs
     val tick by prefs.changes.collectAsStateWithLifecycle()
-    val stock by Graph.db.dao().inStock().collectAsStateWithLifecycle(emptyList())
-    val shipments by Graph.db.dao().shipments().collectAsStateWithLifecycle(emptyList())
-    val pending by Graph.db.dao().pendingItemCount().collectAsStateWithLifecycle(0)
-    val products by Graph.db.dao().products().collectAsStateWithLifecycle(emptyList())
+    val stock by remember { Graph.db.dao().inStock() }.collectAsStateWithLifecycle(emptyList())
+    val shipments by remember { Graph.db.dao().shipments() }.collectAsStateWithLifecycle(emptyList())
+    val pending by remember { Graph.db.dao().pendingItemCount() }.collectAsStateWithLifecycle(0)
+    val products by remember { Graph.db.dao().products() }.collectAsStateWithLifecycle(emptyList())
     val low = remember(products, stock) { com.zinax.stock.data.LowStock.lines(products, stock) }
     val status = LocalStatus.current
     val printer = remember(tick) { prefs.printerName }
     val me by Graph.session.user.collectAsStateWithLifecycle()
     val canReceive = me?.mayReceive == true
     val isAdmin = me?.isAdmin == true
-    val waiting by Graph.db.dao().pendingRequests().collectAsStateWithLifecycle(emptyList())
+    val waiting by remember { Graph.db.dao().pendingRequests() }.collectAsStateWithLifecycle(emptyList())
     val myWaiting = waiting.count { it.requestedBy == me?.name }
     val adminOnly: () -> Unit = { scope.launch { snackbar.showSnackbar("Only admins, or users allowed to receive, can do this") } }
     val sheetUrl = remember(tick) { prefs.sheetUrl }

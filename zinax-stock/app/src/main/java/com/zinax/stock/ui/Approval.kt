@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 /** IDs of movements and labels with an undo or delete waiting for an admin. */
 @Composable
 fun rememberWaiting(): Set<String> {
-    val pending by Graph.db.dao().pendingRequests().collectAsStateWithLifecycle(emptyList())
+    val pending by remember { Graph.db.dao().pendingRequests() }.collectAsStateWithLifecycle(emptyList())
     return remember(pending) { pending.flatMap { it.targets }.toSet() }
 }
 
@@ -58,7 +58,7 @@ fun ApprovalDialog(
 
     val scope = rememberCoroutineScope()
     val status = LocalStatus.current
-    val users by Graph.db.dao().users().collectAsStateWithLifecycle(emptyList())
+    val users by remember { Graph.db.dao().users() }.collectAsStateWithLifecycle(emptyList())
     val admins = remember(users) { users.filter { it.isAdmin && it.active } }
     var reason by remember { mutableStateOf("") }
     var adminHere by remember { mutableStateOf(false) }

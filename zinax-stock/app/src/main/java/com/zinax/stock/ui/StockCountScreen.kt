@@ -52,7 +52,7 @@ fun StockCountScreen(onBack: () -> Unit) {
     val status = LocalStatus.current
     val prefs = Graph.prefs
     val dao = Graph.db.dao()
-    val inStock by dao.inStock().collectAsStateWithLifecycle(emptyList())
+    val inStock by remember { dao.inStock() }.collectAsStateWithLifecycle(emptyList())
 
     var place by remember { mutableStateOf(prefs.countLocation) }
     var scanned by remember { mutableStateOf(prefs.countScanned) }

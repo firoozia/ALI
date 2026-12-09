@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
 fun UsersScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val users by Graph.db.dao().users().collectAsStateWithLifecycle(emptyList())
+    val users by remember { Graph.db.dao().users() }.collectAsStateWithLifecycle(emptyList())
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<AppUser?>(null) }
     var pinFor by remember { mutableStateOf<AppUser?>(null) }

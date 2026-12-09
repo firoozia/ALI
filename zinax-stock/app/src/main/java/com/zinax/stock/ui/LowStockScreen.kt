@@ -27,8 +27,8 @@ fun LowStockScreen(onBack: () -> Unit, onCatalog: () -> Unit) {
     val context = LocalContext.current
     val status = LocalStatus.current
     val dao = Graph.db.dao()
-    val products by dao.products().collectAsStateWithLifecycle(emptyList())
-    val items by dao.inStock().collectAsStateWithLifecycle(emptyList())
+    val products by remember { dao.products() }.collectAsStateWithLifecycle(emptyList())
+    val items by remember { dao.inStock() }.collectAsStateWithLifecycle(emptyList())
     val me by Graph.session.user.collectAsStateWithLifecycle()
     val low = remember(products, items) { LowStock.lines(products, items) }
     val withMin = products.count { !it.hidden && it.minQty > 0 }

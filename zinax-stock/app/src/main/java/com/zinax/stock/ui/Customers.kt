@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 /** Names in the shared customer library, one per customer even if two phones added the same name. */
 @Composable
 fun rememberCustomerNames(): List<String> {
-    val customers by Graph.db.dao().customers().collectAsStateWithLifecycle(emptyList())
+    val customers by remember { Graph.db.dao().customers() }.collectAsStateWithLifecycle(emptyList())
     return remember(customers) { customers.distinctBy { CustomerNames.key(it.name) }.map { it.name } }
 }
 
@@ -79,7 +79,7 @@ fun CustomerField(value: String, onChange: (String) -> Unit, modifier: Modifier 
 @Composable
 fun CustomersScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val customers by Graph.db.dao().customers().collectAsStateWithLifecycle(emptyList())
+    val customers by remember { Graph.db.dao().customers() }.collectAsStateWithLifecycle(emptyList())
     var query by remember { mutableStateOf("") }
     var newName by remember { mutableStateOf("") }
     var renaming by remember { mutableStateOf<Customer?>(null) }

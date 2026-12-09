@@ -61,7 +61,7 @@ fun ReceiveScreen(shipmentId: String, nav: NavController, onBack: () -> Unit) {
     val dao = Graph.db.dao()
     val scope = rememberCoroutineScope()
     val status = LocalStatus.current
-    val units by dao.expected(shipmentId).collectAsStateWithLifecycle(emptyList())
+    val units by remember(shipmentId) { dao.expected(shipmentId) }.collectAsStateWithLifecycle(emptyList())
     var shipmentName by remember { mutableStateOf("") }
     LaunchedEffect(shipmentId) { shipmentName = dao.shipment(shipmentId)?.name.orEmpty() }
 

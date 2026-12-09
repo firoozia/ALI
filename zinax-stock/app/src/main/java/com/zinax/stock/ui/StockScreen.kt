@@ -53,8 +53,8 @@ private data class MoveTarget(val title: String, val ids: List<String>, val curr
 @Composable
 fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> Unit, onCount: () -> Unit, onHistory: (String) -> Unit) {
     val scope = rememberCoroutineScope()
-    val items by Graph.db.dao().inStock().collectAsStateWithLifecycle(emptyList())
-    val products by Graph.db.dao().products().collectAsStateWithLifecycle(emptyList())
+    val items by remember { Graph.db.dao().inStock() }.collectAsStateWithLifecycle(emptyList())
+    val products by remember { Graph.db.dao().products() }.collectAsStateWithLifecycle(emptyList())
     val low = remember(products, items) {
         com.zinax.stock.data.LowStock.lines(products, items).associateBy {
             com.zinax.stock.data.LowStock.key(it.product.groupId, it.product.code, it.product.size, it.product.unit)
@@ -80,7 +80,7 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
         val used = items.map { it.location.ifBlank { NO_LOCATION } }.distinct()
         (Graph.prefs.locations.filter { it in used } + used.filter { it !in Graph.prefs.locations }.sortedBy { it == NO_LOCATION })
     }
-    val catalog by Graph.db.dao().products().collectAsStateWithLifecycle(emptyList())
+    val catalog by remember { Graph.db.dao().products() }.collectAsStateWithLifecycle(emptyList())
     // Colour or description from the catalog, shown under the code and searchable.
     val notes = remember(catalog) {
         catalog.filter { !it.hidden && it.note.isNotBlank() }.associate { "${it.groupId}|${it.code}|${it.size}|${it.unit}" to it.note }

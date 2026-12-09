@@ -84,7 +84,7 @@ fun CutScreen(startItem: String?, onBack: () -> Unit) {
     var code by remember { mutableStateOf("") }
     // Customer label waiting for a tap when automatic printing is off.
     var pending by remember { mutableStateOf<LabelSpec.CustomerCut?>(null) }
-    val stock by dao.inStock().collectAsStateWithLifecycle(emptyList())
+    val stock by remember { dao.inStock() }.collectAsStateWithLifecycle(emptyList())
 
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         result.contents?.let { raw ->

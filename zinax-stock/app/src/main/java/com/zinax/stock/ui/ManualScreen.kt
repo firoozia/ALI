@@ -51,8 +51,8 @@ fun ManualScreen(shipmentId: String?, pallet: String?, onBack: () -> Unit) {
     var picked by remember { mutableStateOf(false) }
     var alreadyCut by remember { mutableStateOf(false) }
     var original by remember { mutableStateOf("") }
-    val hints by Graph.db.dao().productHints().collectAsStateWithLifecycle(emptyList())
-    val catalog by Graph.db.dao().products().collectAsStateWithLifecycle(emptyList())
+    val hints by remember { Graph.db.dao().productHints() }.collectAsStateWithLifecycle(emptyList())
+    val catalog by remember { Graph.db.dao().products() }.collectAsStateWithLifecycle(emptyList())
     // Catalog products first, then anything labelled before that is not in the catalog; one per product.
     val notes = remember(catalog) { catalog.filter { !it.hidden }.associate { listOf(it.groupId, it.code, it.size, it.unit) to it.note } }
     val products = remember(hints, catalog) {

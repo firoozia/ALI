@@ -48,7 +48,7 @@ fun RequestsScreen(onBack: () -> Unit, openId: String? = null, openAction: Strin
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val me by Graph.session.user.collectAsStateWithLifecycle()
-    val all by Graph.db.dao().requests().collectAsStateWithLifecycle(emptyList())
+    val all by remember { Graph.db.dao().requests() }.collectAsStateWithLifecycle(emptyList())
     val admin = me?.isAdmin == true
     val shown = remember(all, me) { if (admin) all else all.filter { it.requestedBy == me?.name } }
     val pending = shown.filter { it.status == RequestStatus.PENDING }

@@ -36,8 +36,8 @@ import com.zinax.stock.ui.theme.LocalStatus
 @Composable
 fun ShipmentsScreen(nav: NavController, onBack: () -> Unit) {
     val dao = Graph.db.dao()
-    val shipments by dao.shipments().collectAsStateWithLifecycle(emptyList())
-    val expected by dao.allExpected().collectAsStateWithLifecycle(emptyList())
+    val shipments by remember { dao.shipments() }.collectAsStateWithLifecycle(emptyList())
+    val expected by remember { dao.allExpected() }.collectAsStateWithLifecycle(emptyList())
     val byShipment = remember(expected) { expected.groupBy { it.shipmentId } }
 
     ScreenScaffold("Shipments", onBack) { padding ->
@@ -82,8 +82,8 @@ fun CheckScreen(shipmentId: String, nav: NavController, onBack: () -> Unit) {
     val context = LocalContext.current
     val dao = Graph.db.dao()
     val status = LocalStatus.current
-    val units by dao.expected(shipmentId).collectAsStateWithLifecycle(emptyList())
-    val items by dao.itemsForShipment(shipmentId).collectAsStateWithLifecycle(emptyList())
+    val units by remember(shipmentId) { dao.expected(shipmentId) }.collectAsStateWithLifecycle(emptyList())
+    val items by remember(shipmentId) { dao.itemsForShipment(shipmentId) }.collectAsStateWithLifecycle(emptyList())
     var name by remember { mutableStateOf("") }
     LaunchedEffect(shipmentId) { name = dao.shipment(shipmentId)?.name.orEmpty() }
 

@@ -63,9 +63,9 @@ fun CatalogScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val dao = Graph.db.dao()
-    val products by dao.products().collectAsStateWithLifecycle(emptyList())
-    val groups by dao.groups().collectAsStateWithLifecycle(emptyList())
-    val stock by dao.inStock().collectAsStateWithLifecycle(emptyList())
+    val products by remember { dao.products() }.collectAsStateWithLifecycle(emptyList())
+    val groups by remember { dao.groups() }.collectAsStateWithLifecycle(emptyList())
+    val stock by remember { dao.inStock() }.collectAsStateWithLifecycle(emptyList())
     val groupsVersion by Graph.groupsVersion.collectAsStateWithLifecycle()
     var tab by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }

@@ -50,8 +50,8 @@ fun ReceiveScanScreen(onBack: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     val status = LocalStatus.current
     val prefs = Graph.prefs
-    val shipments by Graph.db.dao().shipments().collectAsStateWithLifecycle(emptyList())
-    val labelled by Graph.db.dao().prelabelled().collectAsStateWithLifecycle(emptyList())
+    val shipments by remember { Graph.db.dao().shipments() }.collectAsStateWithLifecycle(emptyList())
+    val labelled by remember { Graph.db.dao().prelabelled() }.collectAsStateWithLifecycle(emptyList())
     var chosen by remember { mutableStateOf<String?>(null) }
     var location by remember { mutableStateOf(prefs.moveTarget) }
     var keepScanning by remember { mutableStateOf(true) }

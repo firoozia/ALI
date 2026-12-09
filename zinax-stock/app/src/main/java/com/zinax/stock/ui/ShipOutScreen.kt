@@ -45,8 +45,8 @@ fun ShipOutScreen(onBack: () -> Unit, onReport: () -> Unit, onReturn: () -> Unit
     val snackbar = remember { SnackbarHostState() }
     val dao = Graph.db.dao()
     val startedAt = remember { System.currentTimeMillis() }
-    val shippedNow by dao.takenSince(startedAt).collectAsStateWithLifecycle(emptyList())
-    val undone by dao.undoneIds().collectAsStateWithLifecycle(emptyList())
+    val shippedNow by remember(startedAt) { dao.takenSince(startedAt) }.collectAsStateWithLifecycle(emptyList())
+    val undone by remember { dao.undoneIds() }.collectAsStateWithLifecycle(emptyList())
     var undoing by remember { mutableStateOf<UndoTarget?>(null) }
     val waiting = rememberWaiting()
 
@@ -284,7 +284,7 @@ private fun kindOf(m: com.zinax.stock.data.Movement): String = when (m.type) {
 /** Earlier ship-outs, cuts and write-offs of one label that are still in effect, each with Undo. */
 @Composable
 private fun PastShipOuts(itemId: String, undone: List<String>, waiting: Set<String>, onUndo: (com.zinax.stock.data.Movement) -> Unit) {
-    val outs by Graph.db.dao().takenFrom(itemId).collectAsStateWithLifecycle(emptyList())
+    val outs by remember(itemId) { Graph.db.dao().takenFrom(itemId) }.collectAsStateWithLifecycle(emptyList())
     val live = outs.filter { it.id !in undone }
     if (live.isEmpty()) return
     Panel {

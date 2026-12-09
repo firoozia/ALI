@@ -60,7 +60,7 @@ fun LocationBadges(counts: List<Triple<String, Int, String?>>) {
 @Composable
 fun rememberLocations(): List<String> {
     val tick by Graph.prefs.changes.collectAsStateWithLifecycle()
-    val used by Graph.db.dao().usedLocations().collectAsStateWithLifecycle(emptyList())
+    val used by remember { Graph.db.dao().usedLocations() }.collectAsStateWithLifecycle(emptyList())
     val configured = remember(tick) { Graph.prefs.locations }
     return remember(configured, used) { (configured + used).distinct() }
 }

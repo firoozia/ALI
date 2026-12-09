@@ -121,7 +121,7 @@ fun ImportScreen(onBack: () -> Unit, onSaved: (String) -> Unit) {
                 }
                 r.warnings.forEach { Notice(it, status.warn, status.warnSoft) }
                 // Codes not in the product catalog are often typing mistakes in the packing list.
-                val catalog by Graph.db.dao().products().collectAsStateWithLifecycle(emptyList())
+                val catalog by remember { Graph.db.dao().products() }.collectAsStateWithLifecycle(emptyList())
                 val unknown = remember(r, catalog) {
                     if (catalog.isEmpty()) emptyList()
                     else {

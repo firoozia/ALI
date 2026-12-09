@@ -57,7 +57,7 @@ import kotlinx.coroutines.withContext
 /** Covers the whole app while nobody is signed in: first-admin setup, or the PIN screen. */
 @Composable
 fun LockScreen() {
-    val users by Graph.db.dao().users().collectAsStateWithLifecycle(null)
+    val users by remember { Graph.db.dao().users() }.collectAsStateWithLifecycle(null)
     Dialog(
         onDismissRequest = {},
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false),
