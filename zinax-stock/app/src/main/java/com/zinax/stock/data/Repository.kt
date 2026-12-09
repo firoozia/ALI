@@ -52,7 +52,7 @@ class Repository(
         db.withTransaction {
             val unit = dao.expectedByLabel(labelId) ?: return@withTransaction Received(null, null, false)
             val existing = dao.item(labelId)
-            if (unit.itemId != null || existing != null) return@withTransaction Received(unit, existing, true)
+            if (Receiving.alreadyReceived(unit, existing)) return@withTransaction Received(unit, existing, true)
             val t = now()
             val item = Item(
                 id = labelId, category = unit.category, code = unit.code, size = unit.size, unit = unit.unit,
