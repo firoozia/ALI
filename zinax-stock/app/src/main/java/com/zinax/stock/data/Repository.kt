@@ -72,7 +72,7 @@ class Repository(
         val date = LabelId.datePart(now())
         val device = prefs.deviceCode
         val prefix = LabelId.prefix(date, device)
-        val last = dao.lastIdWithPrefix(prefix)?.let { LabelId.sequence(it) } ?: 0
+        val last = LabelId.lastSequence(dao.idsWithPrefix(prefix), date, device)
         return (1..count).map { LabelId.make(date, device, last + it) }
     }
 

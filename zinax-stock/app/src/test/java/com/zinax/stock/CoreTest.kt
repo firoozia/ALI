@@ -104,6 +104,19 @@ class CoreTest {
     }
 
     @Test
+    fun nextLabelId_ignoresALongerDeviceCodeThatStartsTheSame() {
+        // Phone A printed up to A0005 today; phone AB's A-prefixed IDs reached this phone by sync.
+        // The newest ID by text is AB0001, which used to make phone A print A0002 again over an existing label.
+        val ids = listOf("ZX-251009-A0001", "ZX-251009-A0005", "ZX-251009-AB0001", "ZX-251009-AB0009")
+        assertEquals(5, LabelId.lastSequence(ids, "251009", "A"))
+        assertEquals(9, LabelId.lastSequence(ids, "251009", "AB"))
+        assertEquals(0, LabelId.lastSequence(listOf("ZX-251009-AB0003"), "251009", "A"))
+        assertEquals(0, LabelId.lastSequence(emptyList(), "251009", "A"))
+        // Past 9999 the text order breaks too; the number decides.
+        assertEquals(10000, LabelId.lastSequence(listOf("ZX-251009-A9999", "ZX-251009-A10000"), "251009", "A"))
+    }
+
+    @Test
     fun formats() {
         assertEquals("120", Format.qty(120.0))
         assertEquals("12.5", Format.qty(12.5))

@@ -22,6 +22,15 @@ object LabelId {
     /** Sequence number of an ID, or null when the ID is not ours. */
     fun sequence(id: String): Int? = PATTERN.matchEntire(id)?.groupValues?.get(3)?.toIntOrNull()
 
+    /**
+     * Highest sequence among [ids] printed on [datePart] by [device], 0 when there is none.
+     * A longer device code that starts the same (A and AB) is another phone and does not count.
+     */
+    fun lastSequence(ids: List<String>, datePart: String, device: String): Int =
+        ids.mapNotNull { id ->
+            PATTERN.matchEntire(id)?.groupValues?.takeIf { it[1] == datePart && it[2] == device }?.get(3)?.toIntOrNull()
+        }.maxOrNull() ?: 0
+
     fun isValid(id: String): Boolean = PATTERN.matches(id)
 
     /** Scanners and keyboards may add spaces or lower case. */

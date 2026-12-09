@@ -73,8 +73,9 @@ interface StockDao {
     )
     suspend fun olderInStock(code: String, size: String, before: Long, exclude: String): Item?
 
-    @Query("SELECT id FROM items WHERE id LIKE :prefix || '%' ORDER BY id DESC LIMIT 1")
-    suspend fun lastIdWithPrefix(prefix: String): String?
+    /** Label IDs starting with [prefix]; may include another phone's longer device code (A and AB). */
+    @Query("SELECT id FROM items WHERE id LIKE :prefix || '%'")
+    suspend fun idsWithPrefix(prefix: String): List<String>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putItems(rows: List<Item>)
