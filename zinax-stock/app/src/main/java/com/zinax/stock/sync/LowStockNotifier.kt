@@ -38,13 +38,12 @@ object LowStockNotifier {
         val prefs = Graph.prefs
         val dao = Graph.db.dao()
         val low = LowStock.lines(dao.allProducts(), dao.inStock().first())
-        val now = low.map { it.product.id }.toSet()
-        val fresh = low.filter { it.product.id !in prefs.lowNotified }
-        prefs.lowNotified = now
-        if (fresh.isEmpty() || !prefs.phoneUserIsAdmin) return
         val allowed = Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        if (!allowed) return
+        val (tell, told) = LowStock.toNotify(low.map { it.product.id }.toSet(), prefs.lowNotified, prefs.phoneUserIsAdmin && allowed)
+        prefs.lowNotified = told
+        val fresh = low.filter { it.product.id in tell }
+        if (fresh.isEmpty()) return
         val text = fresh.joinToString("\n") {
             "${it.product.code} ${Format.size(it.product.size)}".trim() + " · " +
                 UiLang.tr("{} of min {}").let { t -> t.replaceFirst("{}", Format.qtyUnit(it.have, it.product.unit)).replaceFirst("{}", Format.qtyUnit(it.product.minQty, it.product.unit)) }

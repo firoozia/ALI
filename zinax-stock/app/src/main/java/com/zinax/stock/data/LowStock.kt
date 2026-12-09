@@ -12,6 +12,14 @@ object LowStock {
     fun key(category: String, code: String, size: String, unit: String) =
         listOf(category, code.trim(), size.trim(), unit.trim()).joinToString("|").lowercase()
 
+    /**
+     * Which low products to tell about now, and which to remember as told. A product is told once; it is
+     * forgotten when it is no longer low. While the phone cannot tell (notifications off, no admin signed in)
+     * nothing new counts as told, so the admin hears about it once the phone can.
+     */
+    fun toNotify(lowIds: Set<String>, told: Set<String>, canTell: Boolean): Pair<Set<String>, Set<String>> =
+        if (canTell) (lowIds - told) to lowIds else emptySet<String>() to (told intersect lowIds)
+
     /** Products at or under their minimum, empty ones first, then the furthest under. */
     fun lines(products: List<Product>, inStock: List<Item>): List<LowLine> {
         val stock = inStock.filter { it.status == ItemStatus.IN_STOCK }.groupBy { key(it.category, it.code, it.size, it.unit) }

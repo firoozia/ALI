@@ -42,4 +42,28 @@ class LowStockTest {
         assertEquals(1, low.size)
         assertEquals(0.0, low[0].have, 1e-9)
     }
+
+    @Test
+    fun lowAlert_isNotLostWhileThePhoneCannotShowIt() {
+        // Notifications blocked, or a user (not an admin) signed in, when product a falls low.
+        val blocked = LowStock.toNotify(setOf("a"), emptySet(), canTell = false)
+        assertEquals(emptySet<String>(), blocked.first)
+        assertEquals(emptySet<String>(), blocked.second) // used to be remembered as told, so the admin never heard
+        // Later the admin is signed in with notifications allowed: told now, once.
+        val later = LowStock.toNotify(setOf("a"), blocked.second, canTell = true)
+        assertEquals(setOf("a"), later.first)
+        assertEquals(setOf("a"), LowStock.toNotify(setOf("a"), later.second, canTell = true).second)
+        assertEquals(emptySet<String>(), LowStock.toNotify(setOf("a"), later.second, canTell = true).first)
+    }
+
+    @Test
+    fun lowAlert_comesAgainAfterStockWentBackAboveTheMinimum() {
+        val told = setOf("a", "b")
+        // b was refilled; a is still low; c is new.
+        val r = LowStock.toNotify(setOf("a", "c"), told, canTell = true)
+        assertEquals(setOf("c"), r.first)
+        assertEquals(setOf("a", "c"), r.second)
+        // While the phone cannot tell, a refilled product is still forgotten so it can be told when it falls again.
+        assertEquals(setOf("a"), LowStock.toNotify(setOf("a", "c"), told, canTell = false).second)
+    }
 }
