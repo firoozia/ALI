@@ -62,7 +62,7 @@ const cases = [
   ['how much Zeta owes?', 'IGNORE'],
   // the owner, 21/11: only the fixed money shapes are money; anything else with an amount is asked (a promise, a balance, a request too)
   ['balance of Zeta is 3400', 'ASK'],
-  ['Zeta will pay 2000 tomorrow', 'ASK'],
+  ['Zeta will pay 2000 tomorrow', 'IGNORE'], // a promise in talk: never asked (the owner, 10/12; was ASK under the 21/11 rule)
   ['please collect 1500 from Zeta', 'ASK'],
   ['زتا فردا ۲۰۰۰ میده', 'ASK'],
   // unclear: an amount and a name, no word of money -> ASK
@@ -216,4 +216,21 @@ test('an invoice request: every line is read exactly or said as not understood (
     const got = !r ? 'NONE' : (r.unread.length || !r.lines.length) ? 'UNREAD' : `${r.customer} | ${r.lines.join(' ; ')}`;
     assert.equal(got, want, text);
   }
+});
+
+test('a talk about money in the Confirmation group is never asked about; the money lines still are (the owner, 10/12: ten questions on 09/12)', async () => {
+  const { eventsFromCaption, isTalkLine } = await import('../src/captionevents.js');
+  const talk = ['Last time we give 309 I catch him 3 months for payment', 'He can write a cheaque if he know he will pay', 'If not give believe me 20000 not can take',
+    'You take PVC work for more then 50k', 'Is nothing for him 20k', 'He can write 2 cheaque s', 'He pay only 5k', 'I will write for him to write 3 cheques',
+    'He say to me also like this before and he pay only 5k', 'For 227 smiliar not worry we can sell is not important', 'This total amount even 10k not reach maybe arround 7k'];
+  for (const t of talk) { assert.ok(isTalkLine(t), t); const r = eventsFromCaption('payment', t); assert.ok(r?.ignore && !r.askWhat && !r.askAed, t + ' ' + JSON.stringify(r)); }
+  const money = ['Credited by cheque from zeta 7998 aed Cleared', 'Cash received from beta trading 808.50 aed Cleared', 'Credited by account from zeta International 161.70 aed Cleared',
+    'Your AC No: XXXXXXXX1234 is credited with AED 558.60 for Outward Cheque Clearing. Login to Online Banking for details.'];
+  for (const t of money) { assert.ok(!isTalkLine(t), t); assert.ok(eventsFromCaption('payment', t)?.events?.length, t); }
+  for (const t of ['AL ZETA CHEAQUE 3500 AED', 'zeta 500 received', 'CASH RECEIVED FROM zeta 300', 'He paid 500 aed cash']) { assert.ok(!isTalkLine(t), t); const r = eventsFromCaption('payment', t); assert.ok(r?.askWhat || r?.askAed || r?.events, t); }
+  const fs = await import('node:fs');
+  const index = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+  assert.match(index, /!officeAsked\.has\('what\|' \+ raw\.key\.id\) && mayAskMoney\(groupId, raw\)/);
+  assert.match(index, /!officeAsked\.has\('aed\|' \+ raw\.key\.id\) && mayAskMoney\(groupId, raw\)/);
+  assert.match(index, /now - \(moneyAskedAt\.get\(k\) \|\| 0\) < 20 \* 60 \* 1000/);
 });

@@ -914,7 +914,7 @@ async function trackGroup(raw, groupId, role) {
         }
       }
       trace(whereDet, 'tracker', 'an amount not written in the money shapes: nothing recorded, the group is asked what it is for');
-      if (!replayCtx.getStore()?.quiet && !officeAsked.has('what|' + raw.key.id)) {
+      if (!replayCtx.getStore()?.quiet && !officeAsked.has('what|' + raw.key.id) && mayAskMoney(groupId, raw)) {
         officeAsked.add('what|' + raw.key.id);
         await deliver({ send: (...args) => sock.sendMessage(...args), chatId: groupId, content: { text: whatForText(det.askWhat) }, quoted: raw, where: whereDet, log: (s) => logger.info(s) }).catch((e) => logger.warn('money question failed: ' + e.message));
       }
@@ -922,7 +922,7 @@ async function trackGroup(raw, groupId, role) {
     }
     if (det.askAed) { // the owner's rule (21/11): no AED beside the amount, nothing is recorded and the group is asked once to write it again
       trace(whereDet, 'tracker', `an amount (${det.askAed.amount}) with no AED beside it: nothing recorded, the group is asked`);
-      if (!replayCtx.getStore()?.quiet && !officeAsked.has('aed|' + raw.key.id)) {
+      if (!replayCtx.getStore()?.quiet && !officeAsked.has('aed|' + raw.key.id) && mayAskMoney(groupId, raw)) {
         officeAsked.add('aed|' + raw.key.id);
         const who = det.askAed.customers[0] || 'customer name';
         await deliver({ send: (...args) => sock.sendMessage(...args), chatId: groupId, content: { text: `Please write the amount with AED beside it, for example: ${({ transfer: 'TRANSFER BANK FROM', cheque: 'CHEQUE RECEIVED FROM', cash_to_boss: 'TRANSFER TO BOSS', salary_advance: 'ADVANCE TO' })[det.askAed.shape] || 'CASH RECEIVED FROM'} ${det.askAed.shape === 'cash_to_boss' ? '' : `${who} `}${det.askAed.amount} AED. Nothing was recorded.` }, quoted: raw, where: whereDet, log: (s) => logger.info(s) }).catch((e) => logger.warn('AED question failed: ' + e.message));
@@ -1173,6 +1173,9 @@ const availDrafts = new AvailabilityDrafts();
 const OWNER_CHAT_COMMANDS = new Set(['unbilled', 'payments', 'backfill', 'read_photos', 'expense_delete', 'cancel_all', 'queue_list', 'received_check', 'sheet_names', 'sheet_name_set', 'sheet_name_set_many', 'sheet_names_undo', 'name_explain', 'expenses_report', 'received_report', 'weekly_check', 'payment_dup', 'alias_propose', 'alias_drop', 'stock_diff', 'tax_inclusive', 'tax_inclusive_undo', 'persian_list', 'persian_set', 'compare', 'dry_run', 'cost_report', 'audit', 'auth_list', 'details', 'expense_edit']);
 const asked = new Set(); // customer messages already answered with a draft
 const officeAsked = new Set(); // customer messages already surfaced to the owner as an invoice request or an order
+// The money question of the Confirmation group is asked of one person at most once in 20 minutes (the owner, 10/12: ten questions in one talk on 09/12)
+const moneyAskedAt = new Map();
+const mayAskMoney = (groupId, raw, now = Date.now()) => { const k = groupId + '|' + (raw.key.participant || (raw.key.fromMe ? 'me' : '')); if (now - (moneyAskedAt.get(k) || 0) < 20 * 60 * 1000) return false; moneyAskedAt.set(k, now); return true; };
 /**
  * A customer asks «209 available?» in his own group (or the owner simulates it in the test group): the answer is DRAFTED from the ZINAX sheet and sent PRIVATELY to the sales
  * manager (the owner when there is none, and always in a simulation). Nothing is said in the customer group until the manager's «yes #V1».

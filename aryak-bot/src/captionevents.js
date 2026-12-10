@@ -11,6 +11,20 @@ import { readMoneyShape, hasAmount } from './moneyshape.js';
 import { stripPaymentWords } from './captions.js';
 import { STAR_END, isStarred, parseCutCaption, parseDeliveryCaption, parseGoodsCaption, parsePaymentCaption } from './captions.js';
 
+// THE OWNER (10/12): on 09/12 she asked «What is this amount for?» about ten times while the owner and the accountant TALKED about a customer's debt
+// («Is nothing for him 20k», «He can write 2 cheaque s», «He pay only 5k»). A line of talk is left alone: a sentence of five words or more with a
+// person or talk word, or a round figure written «20k». A line in the money shapes, a bank message, and any amount written with AED are never talk.
+const TALK_WORD = /\b(?:i|i'm|im|me|my|we|us|our|you|your|he|him|his|she|her|they|them|their|will|would|can|can't|cant|cannot|could|should|if|why|but|maybe|even|believe|think|know|say|says|said|tell|told|don't|dont|not|only|also|dear|wait)\b/i;
+export function isTalkLine(text) {
+  const t = String(text || '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).trim();
+  if (!t || isGenericBankSms(t) || /credited\s+with|has\s+been\s+credited|^\s*clear/i.test(t)) return false;
+  const shape = readMoneyShape(t, 'confirmation');
+  if (shape && !shape.noAed) return false; // a line in the money shapes is always read
+  if (/(?:\bAED|درهم)\s*[:=]?\s*\d|\d\s*(?:AED\b|درهم)/i.test(t)) return false; // an amount written with AED is meant as money: asked as before
+  if (/(?<![\w.])\d+(?:\.\d+)?\s*k\b/i.test(t)) return true; // «20k», «5k»: a figure in talk, never how money is recorded
+  return t.split(/\s+/).length >= 5 && TALK_WORD.test(t);
+}
+
 /** The assistant's own replies (live 16/11: a statement it sent was read as 1.00 AED cash). */
 export const OWN_REPLY = /^\s*(?:🤖\s*)?(?:What is this amount for\?|Please write the amount with AED\b|Statement of account for\b|Statement\s+-\s|Invoice request for\b|Invoice #Q\d|Post #SP\d|Customer group\b|From whom\?|Done:\s)/i;
 
@@ -69,6 +83,7 @@ export function eventsFromCaption(role, text) {
   if (role === 'payment' && driverCashAmount(text) > 0) return { ignore: true }; // «3000 aed delivery»: the amount to collect on delivery of an order, not money received
   if (role === 'payment' && !/received?|receive|cash|paid|\bpay\b|payment|cleared?|credited|cheque|chq|check|transfer|deposit|bank|inv(?:oice)?[-\s]?\d|statement/i.test(String(text)) && /deliver\w*|confirm|\broll\b|\bsend\b|\border\b|\bpcs\b|pieces|meters?|\bmtr\b/i.test(String(text))) return { ignore: true }; // an amount beside order words, with no word of money coming in, is no payment
   if (role === 'payment' && isStockQuestion(text)) return { ignore: true }; // «307 available one roll in China stock?» is a question, not money
+  if (role === 'payment' && isTalkLine(text)) return { ignore: true, talk: true }; // people talking about money is no money and is never asked (the owner, 10/12)
   if (role === 'payment') {
     // THE OWNER'S RULE (21/11): money is written in the fixed shapes (src/moneyshape.js) with AED beside the amount; any other message with an
     // amount records nothing and the group is asked at once what it is for. A clearing («CLEARED», «clear inv 9808») and a bare name are read as before.
