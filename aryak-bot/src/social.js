@@ -6,7 +6,8 @@
 // The comments and messages are read by polling (no public web address is needed); a failing source is reported, never fatal.
 
 import { canBalance, filmClass, ruleFaults, balanceLine, mendChoice, sameName } from './designrules.js';
-import { ROOMS, countTurn, nextTurn, roomKey, styleLine, turnBrief } from './roomround.js';
+import { ROOMS, countTurn, nextTurn, roomKey, roomsLeft, styleLine, turnBrief } from './roomround.js';
+import { MEGA_BRIEF, closeInLight, colourWords, isPale, neutralRoom } from './megaprompt.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -438,47 +439,48 @@ const RGB = (x) => (/^#?([0-9A-F]{2})([0-9A-F]{2})([0-9A-F]{2})$/i.exec(x.tone?.
 const WOODY = /oak|ash|walnut|wood|grain|pine|beech|teak|elm|maple|cherry|larch|wenge|zebrano|marble|stone (?:look|effect|pattern)|travertine|concrete|terrazzo/i;
 export const isGreyBase = (x) => { const c = RGB(x); return c.length === 3 && !WOODY.test(`${x.name || ''} ${x.look || ''} ${x.words || ''}`) && c[0] - c[2] >= 0 && c[0] - c[2] <= 16 && Math.max(...c) - Math.min(...c) < 25; };
 const lightLine = (f, x) => `${isLight(x) ? `; brightly lit, as light as Image ${f.indexOf(x) + 1}, never darker or yellower` : ''}${isGreyBase(x) ? `; a grey undertone exactly as Image ${f.indexOf(x) + 1}, never brown, tan or yellow` : ''}`;
-const DRESSED = 'Fully furnished and styled: a large textured rug, layered soft furnishings, sculptural lamps, framed art on the walls, a tall plant in a stone planter, ceramics and books on open shelves, slim metal profiles and shadow gaps on the joinery, a ceiling with a recessed cove, a window with floor-length sheer curtains.';
+const DRESSED = 'Fully furnished and styled: a large textured white rug, layered grey and white soft furnishings, sculptural glass lamps, framed graphic art on the walls, a tall plant in a grey stone planter, white ceramics and books on open shelves, slim black metal profiles and shadow gaps on the joinery, a layered ceiling with a recessed cove, a window with floor-length sheer white curtains.';
+const hasGrain = (x) => WOODY.test(`${x.name || ''} ${x.look || ''} ${x.words || ''}`);
+/** The video prompt (the mega prompt, the owner, 12/12; made and measured on V20 and V21): the colours first, each said by its measured lightness;
+ * a room with nothing that tints; six numbered shots, so that no label or hand comes back after the brand (V21 and V22 ended with one). */
 export function geminiTemplate({ room = '', films = [], person = false, clean = false, dressing = '', detail = '', style = '' } = {}) {
   const f = films.slice(0, 3).map((x) => ({ ...x, surface: surfaceOf(x.where), label: shortName(x.name) || x.code }));
   const n = f.length;
   const darkest = [...f].sort((x, y) => lum(x) - lum(y))[0];
-  // the room first and its signature detail, then the films (29/11: nine seconds of flat panels left no time for the design)
-  const slots = n === 3 ? ['0:05–0:07', '0:07–0:09', '0:09–0:11'] : n === 2 ? ['0:05–0:08', '0:08–0:11'] : ['0:05–0:11'];
-  const dressed = roomDressing(dressing) || DRESSED;
-  const signature = plainWords(roomDressing(detail, 30, true), 30) || 'the most crafted joinery detail of the room (framed panels, fluting, a lit niche or a slim metal inlay)';
-  const hands = ['as an interior designer\'s hand gently glides across the surface to show its fingerprint-free matte PVC texture', 'as the designer\'s hand softly brushes across the surface', 'as the designer\'s hand gently passes over the surface'];
+  const slots = n === 3 ? ['0:05-0:07', '0:07-0:09', '0:09-0:11'] : n === 2 ? ['0:05-0:08', '0:08-0:11'] : ['0:05-0:11'];
   const say = n === 3 ? ['0:05.5', '0:07.5', '0:09.5'] : ['0:05.5', '0:08.5'];
+  const count = ['', 'The attached image is a real decorative film', 'The two attached images are real decorative films', 'The three attached images are real decorative films'][n];
+  const end = person ? 'the same dressed room with only the woman at its edge' : 'the same dressed room with nobody in it';
+  const last = n + 3;
   return [
-    `Photorealistic ultra-luxury architectural showcase video, vertical 9:16 framing from floor to ceiling, 15 seconds, of ${roomOf(room)} in a bespoke Dubai villa. Apply the ${['', 'attached image', 'two attached images', 'three attached images'][n]} strictly as seamless architectural PVC film finishes vacuum-pressed onto MDF cabinetry—never show them as flat swatches or boards—preserving exact swatch color, grain direction, and dead-matte texture with zero gloss or plastic glare.`,
+    `Photorealistic architectural showcase video, vertical 9:16, 15 seconds, of ${roomOf(room)} in Dubai. ${count}, pressed onto the cabinet fronts. They are the colour master of this video: each front is the same colour, the same lightness and the same grain as its image, dead matte.`,
     '',
-    'SURFACE MAPPING (apply exclusively to assigned surfaces):',
-    ...f.map((x, i) => `- Image ${i + 1} (${plainWords(x.words, 16)}) ONLY on ${x.surface}${lightLine(f, x)}.`),
+    'COLOUR MASTER (most important):',
+    ...f.map((x, i) => `- Image ${i + 1} (${plainWords(x.words, 16)}) ONLY on ${x.surface}${x.tone?.hex ? `: ${colourWords(x.tone.hex, { grain: hasGrain(x), grey: isGreyBase(x) })}` : ''}.`),
+    'The ceiling and the walls are pure white plaster: the white reference in every shot. All light is neutral white 5500K, like an overcast noon: windows, ceiling cove, niches and lamps; every light line and lamp glows clean paper white, and white surfaces beside it stay paper white. Bright high-key exposure; white is clean white, grey is neutral grey, wood keeps its full natural colour. The picture is ungraded, like a product catalogue photograph.',
     '',
-    'ROOM DESIGN (a fully dressed, lived-in luxury room, never empty or bare; every surface that is not a film is real stone, plaster, metal, glass, wood or fabric):',
+    'ROOM DESIGN (rich, fully dressed, one single room in every shot):',
     ...(styleLine(style) ? [styleLine(style)] : []),
-    dressed,
-    `Signature detail: ${signature}.`,
-    'All doors and drawers remain closed. Keep the identical room layout, furniture, styling and lighting across all shots.',
+    neutralRoom(roomDressing(dressing), f) || DRESSED,
+    `Signature detail: ${neutralRoom(plainWords(roomDressing(detail, 30, true), 30), f) || 'the most crafted joinery detail of the room (framed panels, fluting, a lit niche or a slim metal inlay)'}.`,
+    'All doors and drawers stay closed. The same layout, furniture and light in every shot.',
     ...(person ? ['', GEMINI_PERSON.replace('In the pull back', 'In the final pull-back').replace('{SURFACE}', f[0]?.surface || 'the cabinet doors')] : []),
     '',
-    `SHOT LIST (${n + 3} clean cuts, smooth motorized gimbal motion, 15 seconds total):`,
-    '- 0:00–0:03: Calm eye-level wide vertical view of the entire dressed room with all its furniture and styling, slow continuous push-in. Clean frame, no text.',
-    '- 0:03–0:05: Medium vertical shot of the signature detail with the styled objects around it, slow vertical tilt. Clean frame, no text.',
-    ...f.map((x, i) => `- ${slots[i]}: Close vertical view of ${x.surface} with the edges, hardware and ${isLight(x) ? 'bright even light on' : 'the light grazing'} them, slow horizontal glide ${hands[i]}.${clean ? '' : ` Label ${i + 1}: "${x.code}" on line 1, "${x.label}" on line 2.`}`),
-    clean ? '- 0:11–0:15: Smooth slow-motion pull-back to the exact opening view of the room. Clean frame, no text.'
-      : `- 0:11–0:15: Smooth slow-motion pull-back to the exact opening view of the room. All film labels are gone. Clean luxury outro inside vertical safe zones for the full final 4 seconds: "ARYAK" appears once in the center, set in an elegant high-contrast serif typeface, with a refined letter-by-letter motion reveal and a subtle soft white shimmer with a distinct soft dark drop shadow; completely static "PREMIUM SURFACE FILMS" directly beneath in tracked-out white sans-serif with soft dark drop shadow; completely static "+971 55 769 9100" below it in bold white, in front of ${darkest ? placeOf(darkest.surface) : 'the lower cabinet fronts'}, never over a light floor, rug or sofa, with a crisp dark drop shadow for 100% legibility.`,
+    "CLOSE-UPS (0:05-0:11): the camera looks straight at the front; the film fills at least three quarters of the frame, lit evenly from the front, the same lightness from edge to edge as in its image. A designer's hand enters from the right and glides slowly over the matte film, staying in the lower half of the frame.",
+    ...(clean ? [] : ['', 'LABELS (0:05-0:11 only): two short lines of crisp white sans-serif in the upper left of each close-up on one small soft translucent dark plate, the code on line 1 and the name on line 2, then a thin line to one small dot on the same front, close to the text, both white unless the shot says charcoal. Complete and sharp from the first frame, static, gone at the cut. Exact spelling, each code once.']),
     '',
-    ...(clean ? [] : ['ON-SCREEN LABELS (0:05–0:11 only):', 'Two short lines of crisp white geometric sans-serif text in the upper-middle third of each close-up with a soft dark drop shadow, connected by a thin white leader line ending in a small white dot anchored directly on that film\'s surface. Each label, line, and dot appears instantaneously from the first frame of its shot, stays completely static, and vanishes cleanly at the cut. Exact spelling only.', '']),
-    'LIGHTING & COLOR:',
-    'Layered neutral 5000K–5500K light with real soft shadows and depth, never flat: soft daylight from the side through sheer curtains, a hidden cove light in the ceiling, slim wall-washers grazing the cabinetry to reveal its matte texture and grain, lit niches and shelves, lamps on. Strictly neutral white balance, zero color cast, zero color grading.',
+    `SHOTS (exactly ${last} shots and ${last - 1} cuts, slow smooth gimbal; shot ${last} is the last and runs to the end):`,
+    `- Shot 1, 0:00-0:03: eye-level wide view of the whole dressed room, ${n === 1 ? 'the film' : `all ${n === 2 ? 'two' : 'three'} films`} clearly seen, slow push-in. No text.`,
+    '- Shot 2, 0:03-0:05: medium view of the signature detail, slow tilt. No text.',
+    ...f.map((x, i) => `- Shot ${i + 3}, ${slots[i]}: close frontal view of ${x.surface}, the same lightness and colour as Image ${i + 1}.${clean ? '' : ` Label ${i + 1}: "${x.code}" on line 1, "${x.label}" on line 2${isPale(x.tone?.hex) ? ', its thin line and dot charcoal on this light film' : ''}.`}`),
+    clean ? `- Shot ${last}, 0:11-0:15: the exact opening view of the room again, one single unbroken shot for the full final 4 seconds, slow pull-back, ${end}. No text.`
+      : `- Shot ${last}, 0:11-0:15: the exact opening view of the room again, one single unbroken shot for the full final 4 seconds, slow pull-back, ${end}. One tight centred block of three lines in front of a plain, uninterrupted part of ${darkest ? placeOf(darkest.surface) : 'the lower cabinet fronts'}: "ARYAK" in a large elegant white serif, revealed letter by letter with a soft white shimmer; "PREMIUM SURFACE FILMS" directly beneath in small tracked white capitals; "+971 55 769 9100" directly beneath in bold white, the last line. A soft dark shadow keeps all three readable. Each line appears once, and this block is the only text on screen from 0:11 to the last frame at 0:15.`,
     '',
-    'AUDIO:',
-    ...(clean ? ['Soft, minimal modern ambient piano, subtle room acoustics and delicate tactile brushing sound during hand glides. No dialogue, no voice-over, no singing.', '', 'EXCLUSIONS:', 'No on-screen text, no subtitles, no captions, no logos, no watermarks.']
-      : ['Soft, minimal modern ambient piano, subtle room acoustics, delicate tactile brushing sound during hand glides, and a delicate soft chime shimmer at 0:11 as "ARYAK" reveals. A calm, refined British female voice-over speaking ONLY short sensory lines—never reading codes or numbers aloud:',
+    ...(clean ? ['SOUND: soft minimal piano, quiet room tone, a light brushing sound under the hand. No dialogue, no voice-over, no singing.', '', 'No on-screen text, number, logo, symbol, subtitle or watermark anywhere.']
+      : ['SOUND: soft minimal piano, quiet room tone, a light brushing sound under the hand, a soft chime at 0:11. A calm British woman says only:',
         ...f.map((x, i) => `- ${say[i]}: "${sentence(x.label)}"`),
         '- 0:11.5: "Ah-ree-ak. Premium surface films."',
-        '', 'EXCLUSIONS:', 'No spoken codes or numbers, no duplicate on-screen brand names, no subtitles, no captions, no watermarks, no extra text anywhere on screen.']),
+        '', 'No other text, number, logo, symbol, subtitle or watermark anywhere; no spoken codes.']),
   ].join('\n');
 }
 /** The prompt of a design from the owner's photo (02/12): Gemini sees the photo itself beside the samples and designs the room, the prompt only
@@ -1033,6 +1035,7 @@ export class SocialDesk {
       PILLARS[pillar]?.brief ? `\nThis post's job: ${PILLARS[pillar].brief}` : '',
       code ? `\nThe owner asks for a design built around film ${code}: it is the main film.` : '',
       turn ? turnBrief(turn) : '', // the round of rooms and styles (03/12)
+      want && !inspiration ? MEGA_BRIEF : '', // the mega prompt (12/12)
       note ? `\nThe owner's words: ${note}` : '',
       inspiration ? '\nThe owner sent the attached picture as the design to make (the owner, 19/11: the reference was ignored, its kitchen became a laundry room seen from the garage). Draw THE SAME ROOM: the same room type, the same layout and main pieces (island, tall bank, shelves, ceiling), the same camera place and angle (inside the room), the same light and mood. Only the fronts and surfaces become ARYAK films from the list, chosen to match the picture\'s colours and materials. Never move it to another room, never change the camera, never copy a brand, a logo or text from it. Films go only on open fronts the camera sees directly (doors, drawers, island sides, wall panels), never behind glass, inside a lit display bay or niche, or on a back panel or shelf (05/12: a film inside the glass bays kept the bays\' brown). Each film goes on a large surface clearly seen in the owner\'s picture (tall doors, the island, a whole wall), never a narrow panel, strip, plinth or a surface the picture does not show (05/12: close-ups of panels the room did not have). Say in inspiration_fa that the design follows the owner\'s picture.' : '',
       this.todayLooks() ? `\nWhat today's pictures from the design press show (your own eye this morning):\n${this.todayLooks()}` : '',
@@ -1115,7 +1118,7 @@ export class SocialDesk {
       const p = await this.designPlan({ code, note: [note, more].filter(Boolean).join('\n'), inspiration, pillar, named, turn, want, only });
       if (p.error) { if (!best && i === 2) return { text: p.error }; if (best) break; faults = [p.error]; continue; }
       const f = await filmsOf(p);
-      const t = twinFilms(f);
+      const t = [...new Map([...twinFilms(f), ...(named.length < 2 ? closeInLight(f) : [])].map((x) => [x.join(), x])).values()];
       const bad = ruleFaults({ films: f, want, fresh, named, classOf: this.filmClass });
       // a wrong balance: the films that fit stay and the list is only what fits beside them; the last time it is exactly the films to use (03/12)
       const mend = bad.length && named.length < 2 && f.length && f.every((x) => this.filmClass(x.code)) ? mendChoice({ codes: f.map((x) => x.code), pool: Object.keys(all).filter((k) => fresh.includes(k) || named.includes(k) || this.filmClass(k)?.solid), fresh, named, want, classOf: this.filmClass, nameOf: (k) => all[k]?.name || '' }) : null;
@@ -1123,7 +1126,7 @@ export class SocialDesk {
       if (!bad.length && (!best || t.length < best.twins.length)) best = { plan: p, films: f, twins: t };
       if (best && (!best.twins.length || i)) break;
       if (bad.length) { faults = bad; this.log(`social: the design broke the rules (try ${i + 1}): ${bad.join('; ')}`); }
-      more = `Your last plan (${f.map((x) => x.code).join(', ')}) must be corrected: ${[...bad, ...(t.length ? [`Choose films that are clearly different on video: ${t.map((x) => x.join(' and ')).join('; ')} look the same on camera, the same kind and almost the same colour; keep only one of each pair`] : [])].join('; ')}.`;
+      more = `Your last plan (${f.map((x) => x.code).join(', ')}) must be corrected: ${[...bad, ...(t.length ? [`Choose films that are clearly different on video: ${t.map((x) => x.join(' and ')).join('; ')} look the same on camera, the same kind and almost the same colour or lightness; keep only one of each pair`] : [])].join('; ')}.`;
       if (mend) {
         const pick = [];
         if (i) for (const x of mend.need) pick.push(await this.nearestFilm(x.codes, mend.keep));
@@ -1373,7 +1376,9 @@ export class SocialDesk {
     await this.ensureLooks();
     await this.researchTrends().catch((err) => this.log(`social: today's research failed: ${err.message}`));
     const all = this.catalog();
-    const allowed = Object.keys(all).filter((k) => k.toUpperCase().startsWith(family.toUpperCase()));
+    const family0 = Object.keys(all).filter((k) => k.toUpperCase().startsWith(family.toUpperCase()));
+    const unseen = this.unseenFilms().filter((k) => family0.includes(k)); // no colour again before the round ends (the owner, 23/11 and 12/12)
+    const allowed = unseen.length >= 3 ? unseen : family0;
     if (!allowed.length) return [{ n: 0, text: `There is no film of the ${family} catalogue on the server.` }];
     const text = [
       `The films you may use (only these, the ${family} catalogue; code: look):`,
@@ -1383,7 +1388,7 @@ export class SocialDesk {
       (this.store.d.taste || []).length ? `\nThe owner's notes (follow them):\n${this.store.d.taste.slice(-15).map((x) => `- ${x.text}`).join('\n')}` : '',
       note ? `\nThe owner's words: ${note}` : '',
       this.recentCompositions() ? `\nYour recent compositions (never repeat them, and make the ${n} concepts differ from each other in room, layout, style and camera):\n${this.recentCompositions()}` : '',
-      `\nPropose ${n} different concepts: at least one that uses a single film alone (a monochrome room that lets one film speak), the others your best pairings of two or three films. Each a different room. Answer with a JSON array of ${n} objects in the plan format.`,
+      `\nPropose ${n} different concepts: at least one that uses a single film alone (a monochrome room that lets one film speak), the others your best pairings of two or three films. Each a different room${note ? '' : `, chosen from the rooms not shown yet in this round (the owner, 12/12: no room again before the round ends): ${roomsLeft(this.store.d).join('; ')}`}. Answer with a JSON array of ${n} objects in the plan format.`,
     ].filter(Boolean).join('\n');
     let plans = null;
     for (let i = 0; i < 2 && !Array.isArray(plans); i++) {
@@ -1410,6 +1415,7 @@ export class SocialDesk {
         if (file) { fs.mkdirSync(this.mediaDir, { recursive: true }); fs.writeFileSync(file, raw); }
         const preview = await brandDesign(await fitForInstagram(raw), { ...this.brandAssets(), codes: pl.parts.map((x) => ({ code: x.code, swatch: fs.readFileSync(path.join(this.catalogDir, all[x.code].file)) })) });
         items.push({ n: k, plan: pl, file, image: file ? undefined : raw.toString('base64'), preview });
+        countTurn(this.store.d, { room: pl.room }); // its room takes its place in the round too (12/12)
         this.remember(pl); // a concept shown is a composition used, chosen or not
       } catch (err) { this.log(`social: concept failed: ${err.message}`); }
     }

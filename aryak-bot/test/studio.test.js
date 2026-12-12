@@ -1108,7 +1108,7 @@ test('the Gemini way (the owner, 21/11): «طرح» gives a prompt and the swatc
   desk.write = async (r) => (r.kind === 'gemini-prompt' ? (writes.push(r), 'A 10-second vertical 9:16 photorealistic Instagram Reel for ARYAK.\nSecond line.') : base(r));
   const d = await desk.draftDesign({ note: 'آشپزخانه' });
   assert.equal(made.length, 0, 'nothing is drawn on the paid key');
-  assert.match(d.prompt, /\nSHOT LIST \(/, 'the sections stay on their own lines (22/11: pasted, a line break does not send)');
+  assert.match(d.prompt, /\nSHOTS \(/, 'the sections stay on their own lines (22/11: pasted, a line break does not send)');
   assert.ok(d.swatches.length >= 1 && Buffer.isBuffer(d.swatches[0].image));
   assert.match(d.text, /^طرح برای جمینای:/);
   assert.match(d.text, /«پست»/);
@@ -1129,7 +1129,7 @@ test('the Gemini way (the owner, 21/11): «طرح» gives a prompt and the swatc
 
 test('the Gemini prompt (the owner, 21/11): a top designer and marketer, every film exactly its sample, no PVC film on a worktop', async () => {
   const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'social.js'), 'utf8');
-  assert.match(src, /ROOM DESIGN \(a fully dressed, lived-in luxury room, never empty or bare/);
+  assert.match(src, /ROOM DESIGN \(rich, fully dressed, one single room in every shot/);
   assert.match(src, /NEVER on a worktop, a countertop, an island top, a shelf top/, 'the designer too');
   assert.match(src, /plan\.parts\.slice\(0, two \? 2 : 3\)/, 'at most three films: a fourth sample averages the colours (Gemini, 22/11)');
   assert.match(src, /جمینای معمولی را باز کنید \(گفتگوی تازه، نه داخل جم\)/, 'only plain Gemini offers 15 s and portrait (22/11)');
@@ -1182,7 +1182,7 @@ test('a Gemini video sent back (the owner, 21/11: «make the Reel 15 seconds»):
     assert.equal(await verticalReel({ video: tall, seconds: 3 }), tall);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'social.js'), 'utf8');
-  assert.match(src, /Layered neutral 5000K–5500K light with real soft shadows and depth, never flat/);
+  assert.match(src, /All light is neutral white 5500K, like an overcast noon/);
   assert.match(src, /video = await verticalReel\(\{ video, seconds: 15,/);
   assert.match(src, /this\.store\.d\.geminiLast = \{ codes:/);
 });
@@ -1200,7 +1200,7 @@ test('the vertical 15-second Gemini Reel (the owner, 22/11: Gemini\'s own prompt
   const base = desk.write;
   desk.write = async (r) => (r.kind === 'gemini-prompt' ? 'PROMPT 1: 9:16 ROOM STILL\nSCENE: The room.\nPROMPT 2: 15s VIDEO FROM STILL\nFRAME 1 LOCK: The still.' : base(r));
   const d = await desk.draftDesign({ note: 'آشپزخانه' });
-  assert.match(d.prompt, /^Photorealistic ultra-luxury architectural showcase video, vertical 9:16 framing from floor to ceiling, 15 seconds/);
+  assert.match(d.prompt, /^Photorealistic architectural showcase video, vertical 9:16, 15 seconds/);
   assert.equal(d.video, '', 'one prompt, one generation (23/11)');
   assert.match(d.text, /۴\. شمارهٔ واتس‌اپ پایان ویدیو را با چشم نگاه کنید/);
   // a vertical video gets Atossa's words, fills the frame and keeps its length (short here to keep the test quick)
@@ -1304,12 +1304,12 @@ test('the deep Gemini session (the owner, 22/11: «build it all»): still first,
   desk.cfg.designMode = 'gemini';
   const d = await desk.draftDesign({ note: 'آشپزخانه' });
   for (const sw of d.swatches) { const m = await sharp(sw.image).metadata(); assert.equal(m.width, 1024); assert.equal(m.height, 1024); }
-  for (const sw of d.swatches) assert.ok(!d.prompt.split('SHOT LIST')[0].includes(sw.code), `code ${sw.code} only on its label`);
+  for (const sw of d.swatches) assert.ok(!d.prompt.split('SHOTS (')[0].includes(sw.code), `code ${sw.code} only on its label`);
   assert.match(d.text, /ابزار «ساختن ویدیو»/);
   const index = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'index.js'), 'utf8');
   assert.match(index, /if \(d\.video\) await socialSay\(d\.video\);/);
   const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'social.js'), 'utf8');
-  assert.match(src, /look the same on camera, the same kind and almost the same colour; keep only one of each pair/, 'the designer chooses again once');
+  assert.match(src, /look the same on camera, the same kind and almost the same colour or lightness; keep only one of each pair/, 'the designer chooses again once');
 });
 
 test('Atossa matches the Gem (the owner, 23/11): Gemini\'s mother prompt filled by code, labels from the catalogue names, the voice never says a code; a labelled video gets nothing written on it', async () => {
@@ -1324,25 +1324,26 @@ test('Atossa matches the Gem (the owner, 23/11): Gemini\'s mother prompt filled 
   assert.deepEqual(['Olive khaki solid', 'Greige whitewashed oak', 'Dark walnut matte', 'Golden sycamore', 'Ivory cream'].map(shortName), ['OLIVE KHAKI', 'GREIGE OAK', 'DARK WALNUT', 'SYCAMORE', 'IVORY CREAM'], 'one or two words of the catalogue name');
   films[0].tone = { hex: '#5A4634' }; films[2].tone = { hex: '#3F4030' };
   const p = geminiTemplate({ room: 'a warm Italian villa kitchen', films });
-  assert.match(p, /15 seconds, of an Italian villa kitchen in a bespoke Dubai villa\./, 'no tinting word, the right article');
-  assert.match(p, /- Image 1 \(Very dark brown walnut\) ONLY on the full-height tall doors\./, 'the wording word for word');
-  assert.match(p, /- 0:00–0:03: Calm eye-level wide vertical view of the entire dressed room with all its furniture and styling, slow continuous push-in\. Clean frame, no text\./);
-  assert.match(p, /- 0:03–0:05: Medium vertical shot of the signature detail/);
-  assert.match(p, /- 0:09–0:11: Close vertical view of the island side panels with the edges, hardware and the light grazing them, slow horizontal glide as the designer's hand gently passes over the surface\. Label 3: "212" on line 1, "OLIVE KHAKI" on line 2\./);
-  assert.match(p, /ROOM DESIGN [^\n]*\nFully furnished and styled: a large textured rug/, 'never a bare room, even without the designer\'s words');
-  assert.match(p, /"ARYAK" appears once in the center, set in an elegant high-contrast serif typeface, with a refined letter-by-letter motion reveal and a subtle soft white shimmer/, 'the logo shimmers in (the owner, 23/11: it used to appear with a sparkle)');
-  assert.match(p, /a delicate soft chime shimmer at 0:11 as "ARYAK" reveals\./);
-  assert.match(p, /completely static "\+971 55 769 9100" below it in bold white, in front of the island side panels, never over a light floor, rug or sofa/, 'the number over the darkest film (03/12: it stood on a light rug)');
+  assert.match(p, /15 seconds, of an Italian villa kitchen in Dubai\. The three attached images are real decorative films/, 'no tinting word, the right article');
+  assert.match(p, /- Image 1 \(Very dark brown walnut\) ONLY on the full-height tall doors: dark, yet clearly lighter than a black line; its colour as rich and saturated as in the image\./, 'the wording word for word, the lightness as measured (12/12)');
+  assert.match(p, /- Shot 1, 0:00-0:03: eye-level wide view of the whole dressed room, all three films clearly seen, slow push-in\. No text\./);
+  assert.match(p, /- Shot 2, 0:03-0:05: medium view of the signature detail/);
+  assert.match(p, /- Shot 5, 0:09-0:11: close frontal view of the island side panels, the same lightness and colour as Image 3\. Label 3: "212" on line 1, "OLIVE KHAKI" on line 2\./);
+  assert.match(p, /ROOM DESIGN [^\n]*\nFully furnished and styled: a large textured white rug/, 'never a bare room, even without the designer\'s words');
+  assert.match(p, /"ARYAK" in a large elegant white serif, revealed letter by letter with a soft white shimmer/, 'the logo shimmers in (the owner, 23/11: it used to appear with a sparkle)');
+  assert.match(p, /a soft chime at 0:11\./);
+  assert.match(p, /exactly 6 shots and 5 cuts[\s\S]*- Shot 6, 0:11-0:15: [^\n]*one single unbroken shot[^\n]*nobody in it\.[^\n]*the only text on screen from 0:11 to the last frame/, 'no label or hand comes back after the brand (12/12)');
+  assert.match(p, /in front of a plain, uninterrupted part of the island side panels: "ARYAK"[^\n]*"\+971 55 769 9100" directly beneath in bold white, the last line\./, 'the number over the darkest film (03/12: it stood on a light rug)');
   assert.match(p, /- 0:05\.5: "Dark walnut\."\n- 0:07\.5: "Ivory cream\."\n- 0:09\.5: "Olive khaki\."\n- 0:11\.5: "Ah-ree-ak\. Premium surface films\."/, 'the voice never says a code');
   assert.doesNotMatch(p, /\bwarm\b|\bgolden\b|\bamber\b/i);
   const two = geminiTemplate({ room: 'wardrobe', films: films.slice(0, 2), clean: true });
-  assert.match(two, /Apply the two attached images/); assert.match(two, /- 0:08–0:11: Close vertical view/);
-  assert.doesNotMatch(two, /Label \d|ON-SCREEN LABELS|Ah-ree-ak|\+971/); assert.match(two, /No dialogue, no voice-over, no singing\./); assert.match(two, /No on-screen text/);
+  assert.match(two, /The two attached images are real decorative films/); assert.match(two, /- Shot 4, 0:08-0:11: close frontal view/);
+  assert.doesNotMatch(two, /Label \d|LABELS|Ah-ree-ak|\+971/); assert.match(two, /No dialogue, no voice-over, no singing\./); assert.match(two, /No on-screen text/);
   // the dressed room (the owner, 29/11: «the scene is very plain, it has no detail at all»): the designer's own paragraph, without the camera,
   // the light, a film code, the brand or a tinting word; the signature detail word for word
   const rich = geminiTemplate({ room: 'master bedroom', films, dressing: 'Shot with a 24 mm lens at eye level. A wardrobe wall in walnut HZ812 with a lit niche. Golden sun falls through sheers. An upholstered bed with linen bedding, a light grey wool rug, ribbed glass lamps and ARYAK art.', detail: 'tall framed doors outlined by a slim recessed light line' });
   assert.match(rich, /\nA wardrobe wall in walnut with a lit niche\. An upholstered bed with linen bedding, a light grey wool rug, ribbed glass lamps and art\.\nSignature detail: tall framed doors outlined by a slim recessed light line\./);
-  assert.doesNotMatch(rich.split('SHOT LIST')[0], /24 mm|Golden|HZ812|ARYAK/);
+  assert.doesNotMatch(rich.split('SHOTS (')[0], /24 mm|Golden|HZ812|ARYAK/);
   const many = roomDressing(`A bedroom. ${Array.from({ length: 60 }, (_, k) => `object ${k} in linen`).join(', ')}.`, 40);
   assert.match(many, /^A bedroom\. object 0 in linen, .*object \d+ in linen\.$/, 'a long list of objects is cut at a comma, never dropped');
   assert.ok(many.split(' ').length <= 40);

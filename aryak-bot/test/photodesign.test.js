@@ -41,5 +41,5 @@ test('«طرح» from a photo gives the samples, then the photo itself, and the 
   assert.match(r.text, /از روی عکس شما[\s\S]*3 نمونه‌رنگ و بعد از آن‌ها عکس رفرنس[\s\S]*امتحان کن/);
   assert.deepEqual(d.store.d.geminiLast.codes, codes);
   const plain = await d.draftDesign({});
-  assert.equal(plain.swatches.length, 3); assert.match(plain.prompt, /^Photorealistic ultra-luxury/);
+  assert.equal(plain.swatches.length, 3); assert.match(plain.prompt, /^Photorealistic architectural showcase/);
 });

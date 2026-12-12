@@ -19,7 +19,7 @@ test('a grey-based solid is told its grey undertone; a wood or a coloured film i
   assert.match(p, /- Image 3 \(Dark muted taupe-grey solid\) ONLY on the island drawer fronts; a grey undertone exactly as Image 3, never brown, tan or yellow\./);
   assert.match(p, /- Image 1 \([^)]*\) ONLY on the tall wardrobe doors; brightly lit, as light as Image 1, never darker or yellower; a grey undertone exactly as Image 1, never brown/);
   assert.match(p, /- Image 2 \(Pale biscuit-greige ash\) ONLY on the mirror pillars; brightly lit[^;\n]*\.\n/);
-  assert.match(geminiTemplate({ room: 'kitchen', films }), /ONLY on the island drawer fronts; a grey undertone exactly as Image 3/);
+  assert.match(geminiTemplate({ room: 'kitchen', films }), /ONLY on the island drawer fronts: dark, yet clearly lighter than a black line; a pure grey undertone exactly as in the image\./);
 });
 
 test('the photo goes to Gemini in black and white, and the prompt says why; the hand touches the film, never glass', async () => {
