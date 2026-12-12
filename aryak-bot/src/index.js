@@ -101,6 +101,7 @@ import { MAX_SECONDS, NO_VOICE_CUSTOMER, NO_VOICE_FA, NOT_UNDERSTOOD_CUSTOMER, N
 import { normalizeDigits } from './text.js';
 import { matchOption } from './choice.js';
 import { shouldProcess, OwnerSeen } from './intake.js';
+import { answerStatuses, isStatusPost } from './statusstanza.js';
 import { documentBlock, pdfTextLayer, setDocMeter } from './pdftext.js';
 import { setVisionMeter, visionRead } from './vision.js';
 import { PHOTO_RULES, TEST_MODEL, costOf, photoGroupLabel, parseReading, photoMessage, summaryText } from './photoread.js';
@@ -4453,6 +4454,7 @@ async function start() {
   const { state, saveCreds } = await useMultiFileAuthState(config.authDir);
   const version = await waVersion({ fetchLatest: () => fetchLatestWaWebVersion({}), dir: config.authDir, log: (m) => logger.warn(m) });
   sock = makeWASocket({ auth: state, ...(version ? { version } : {}), logger: logger.child({ module: 'baileys' }, { level: 'warn' }) });
+  answerStatuses(sock.ws); // the contacts' statuses must be answered, or WhatsApp holds every message behind them
   const rawSend = sock.sendMessage.bind(sock);
   // EVERY message leaves through this one function; the guard decides whether the destination may be written to.
   const guarded = guardedSend({ rawSend, config, oneShot, isGroup: isJidGroup, known: { has: (j) => staffChats.has(j) || qboChats.has(j) }, ownIds: () => ownIds(), log: (s) => logger.warn(s), subjectOf: async (jid) => groups.get(jid)?.subject ?? (await groupInfo(jid)).subject });
@@ -4535,6 +4537,7 @@ async function start() {
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     let history = 0;
     for (let raw of messages) {
+      if (isStatusPost(raw)) continue;
       { // a message the person DELETED («This message was deleted»): every record made from it goes too (a wrong cut post, a wrong payment)
         const rv = normalizeMessageContent(raw?.message)?.protocolMessage;
         if (rv && (rv.type === 0 || rv.type === 'REVOKE') && rv.key?.id) { try { rawLog.add({ t: 'revoke', id: rv.key.id, chat: rv.key.remoteJid || raw.key.remoteJid }); voidMessage(rv.key.remoteJid || raw.key.remoteJid, rv.key.id); } catch (e) { logger.warn('deleted message: ' + e.message); } continue; }
