@@ -232,5 +232,71 @@ Check the spelling, or look in all groups and places. ⇒ تحقق من الكت
 Show all stock ⇒ عرض كل المخزون
 All sizes ⇒ كل المقاسات
 No size ⇒ بلا مقاس
+Not synced yet ⇒ لم تتم المزامنة بعد
+Synced {} ⇒ تمت المزامنة {}
+For a customer ⇒ لعميل
+Metres from a roll ⇒ أمتار من لفة
+Shipments, labels ⇒ الشحنات والملصقات
+Scan rolls to a place ⇒ نقل اللفات بالمسح
+{} waiting ⇒ {} قيد الانتظار
+Send stock list ⇒ إرسال قائمة المخزون
+The Google Sheet is not set up yet. An admin does it in Settings. ⇒ لم يتم إعداد جدول جوجل بعد. يقوم المدير بذلك من الإعدادات.
+Excel file ⇒ ملف إكسل
+The whole stock ⇒ المخزون بالكامل
+Text message ⇒ رسالة نصية
+Stock, and today's ship-outs and cuts ⇒ المخزون، وشحنات وقصّات اليوم
+Its history, and ship, cut or move it ⇒ سجلّه، وشحنه أو قصّه أو نقله
+My PIN and lock ⇒ رمزي والقفل
+Printer and labels ⇒ الطابعة والملصقات
+Label size ⇒ مقاس الملصق
+Print quality ⇒ جودة الطباعة
+Appearance and language ⇒ المظهر واللغة
+Daily stock reminder ⇒ تذكير المخزون اليومي
+Places ⇒ الأماكن
+Cutting and customers ⇒ القص والعملاء
+Google Sheet and phones ⇒ جدول جوجل والهواتف
+Sync ⇒ المزامنة
+Products and groups ⇒ المنتجات والمجموعات
+{} groups ⇒ {} مجموعات
+1 place ⇒ مكان واحد
+{} places ⇒ {} أماكن
+Never asks about a short end ⇒ لا يسأل أبدًا عن نهاية اللفة
+Asks when less than {} is left ⇒ يسأل عندما يتبقى أقل من {}
+Locks after {} min without use ⇒ يُقفل بعد {} دقيقة دون استخدام
+Locks when leaving the app ⇒ يُقفل عند مغادرة التطبيق
+Does not lock by itself ⇒ لا يُقفل تلقائيًا
+PIN, fingerprint, lock ⇒ الرمز، البصمة، القفل
+Warehouse ⇒ المستودع
+Management ⇒ الإدارة
+Chosen ⇒ مختارة
+Choose one below ⇒ اختر واحدة من الأسفل
+Change ⇒ تغيير
+gap {} mm ⇒ الفراغ {} mm
+Full size ⇒ الحجم الكامل
+Darkness {} ⇒ الدكنة {}
+Speed {} ⇒ السرعة {}
+Print automatically after ⇒ الطباعة تلقائيًا بعد
+Customer label ⇒ ملصق العميل
+Damage report ⇒ تقرير التلف
+DAMAGED label ⇒ ملصق DAMAGED
+Undo of a cut ⇒ التراجع عن قص
+OPEN label for the new roll ⇒ ملصق OPEN للفة الجديدة
+Split at a joint ⇒ التقسيم عند الوصلة
+Labels of both rolls ⇒ ملصقا اللفتين
+Latest shipment ⇒ آخر شحنة
+Open shipment ⇒ فتح الشحنة
+Continue ⇒ متابعة
+Check ⇒ تدقيق
+Other ways to receive ⇒ طرق أخرى للاستلام
+Cartons the supplier already labelled ⇒ كراتين وضع المورّد ملصقاتها
+Import a packing list ⇒ استيراد قائمة تعبئة
+Excel or CSV file ⇒ ملف إكسل أو CSV
+One item without a list ⇒ صنف واحد بدون قائمة
+Earlier ⇒ السابقة
+All shipments ⇒ كل الشحنات
+Scan next ⇒ المسح التالي
+Details ⇒ التفاصيل
+Emerald ⇒ زمردي
+Teal ⇒ فيروزي
 """
 }

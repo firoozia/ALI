@@ -39,7 +39,7 @@ import com.zinax.stock.ui.theme.LocalStatus
 import kotlinx.coroutines.launch
 
 @Composable
-fun ShipOutScreen(onBack: () -> Unit, onReport: () -> Unit, onReturn: () -> Unit) {
+fun ShipOutScreen(startItem: String?, onBack: () -> Unit, onReport: () -> Unit, onReturn: () -> Unit) {
     val scope = rememberCoroutineScope()
     val status = LocalStatus.current
     val snackbar = remember { SnackbarHostState() }
@@ -74,6 +74,13 @@ fun ShipOutScreen(onBack: () -> Unit, onReport: () -> Unit, onReturn: () -> Unit
             qty = found?.let { Format.qty(it.remaining) }.orEmpty()
             input = ""
         }
+    }
+
+    // A label scanned on Home is filled in once; after that the form is free for the next one.
+    var started by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (!started && startItem != null) lookup(startItem)
+        started = true
     }
 
     val scanner = androidx.activity.compose.rememberLauncherForActivityResult(ScanContract()) { result ->

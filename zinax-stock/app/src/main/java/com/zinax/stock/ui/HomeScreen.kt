@@ -1,80 +1,72 @@
 package com.zinax.stock.ui
 
-import androidx.compose.foundation.clickable
 import android.app.Activity
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
-import com.zinax.stock.ui.theme.LocalLook
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.CompositionLocalProvider
-import com.zinax.stock.R
-import com.zinax.stock.ui.theme.Zinax
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.zinax.stock.CrashLog
 import com.zinax.stock.Graph
+import com.zinax.stock.R
 import com.zinax.stock.Routes
 import com.zinax.stock.Share
 import com.zinax.stock.core.Format
+import com.zinax.stock.ui.theme.LocalLook
 import com.zinax.stock.ui.theme.LocalStatus
+import com.zinax.stock.ui.theme.Zinax
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -86,7 +78,6 @@ fun HomeScreen(nav: NavController) {
     val prefs = Graph.prefs
     val tick by prefs.changes.collectAsStateWithLifecycle()
     val stock by remember { Graph.db.dao().inStock() }.collectAsStateWithLifecycle(emptyList())
-    val shipments by remember { Graph.db.dao().shipments() }.collectAsStateWithLifecycle(emptyList())
     val pending by remember { Graph.db.dao().pendingItemCount() }.collectAsStateWithLifecycle(0)
     val products by remember { Graph.db.dao().products() }.collectAsStateWithLifecycle(emptyList())
     val low = remember(products, stock) { com.zinax.stock.data.LowStock.lines(products, stock) }
@@ -97,10 +88,10 @@ fun HomeScreen(nav: NavController) {
     val isAdmin = me?.isAdmin == true
     val waiting by remember { Graph.db.dao().pendingRequests() }.collectAsStateWithLifecycle(emptyList())
     val myWaiting = waiting.count { it.requestedBy == me?.name }
-    val adminOnly: () -> Unit = { scope.launch { snackbar.showSnackbar("Only admins, or users allowed to receive, can do this") } }
     val sheetUrl = remember(tick) { prefs.sheetUrl }
     val syncMessage = remember(tick) { prefs.lastSyncMessage }
-    val reminder = remember(tick) { if (prefs.reportEnabled) "Daily %02d:%02d".format(prefs.reportHour, prefs.reportMinute) else "Off" }
+    val syncFailed = syncMessage.startsWith("Sync failed")
+    val lastSync = remember(tick) { prefs.lastServerSync }
 
     // A newer APK on GitHub, offered at the top of the page.
     val installed = remember {
@@ -155,6 +146,8 @@ fun HomeScreen(nav: NavController) {
         onDispose { controller?.isAppearanceLightStatusBars = !darkSystem }
     }
 
+    var sending by remember { mutableStateOf(false) }
+
     ScreenScaffold(
         title = "Zinax Stock",
         onBack = null,
@@ -162,149 +155,128 @@ fun HomeScreen(nav: NavController) {
         showTopBar = !emerald,
         titleContent = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(painterResource(R.drawable.lucide_boxes), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
-                Text("Zinax Stock", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground, maxLines = 1)
+                Icon(painterResource(R.drawable.lucide_boxes), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+                Text("Zinax Stock", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground, maxLines = 1)
             }
         },
         actions = {
             val tint = MaterialTheme.colorScheme.onBackground
             HeaderButton(R.drawable.lucide_refresh_cw, "Sync now", tint, null, syncNow)
             HeaderButton(R.drawable.lucide_lock_keyhole, "Lock", tint, null) { Graph.session.lock() }
-            HeaderButton(R.drawable.lucide_settings, "Settings", tint, null) { nav.navigate(Routes.SETTINGS) }
+            HeaderButton(R.drawable.lucide_settings, "Settings", tint, null) { nav.navigate(Routes.settings()) }
         },
     ) { padding ->
-        // Fit the phone: the whole page is drawn smaller (down to 70 %) until it fits the screen height, and
-        // on a tall screen the cards grow to fill the space. Only a very short screen scrolls.
-        val density = LocalDensity.current
-        val buttonRows = if (canReceive) 5 else 4
-        val top = (if (emerald) 128 + 56 else 36) + (if (update != null) 56 else 0)
-        val needed = ((top + 3 * 140 + (if (emerald) 60 else 46) + buttonRows * 54 + 12 * (4 + buttonRows) + 12) *
-            density.fontScale.coerceAtLeast(1f)).dp
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-        val scale = (maxHeight / needed).coerceIn(0.7f, 1f)
-        val fits = maxHeight >= needed * scale
-        CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
-        Column(
-            if (fits) Modifier.fillMaxSize() else Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val badges: @Composable () -> Unit = {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    me?.let { StatusBadge(R.drawable.lucide_user_round, "${it.name} · ${if (it.isAdmin) "Admin" else "User"}") }
-                    if (printer != null) StatusBadge(R.drawable.lucide_printer, "Printer: $printer")
-                    else StatusBadge(R.drawable.lucide_printer, "No printer", warn = true)
-                    if (pending > 0) StatusBadge(R.drawable.lucide_refresh_cw, "$pending to sync", warn = true)
-                    if (isAdmin) {
-                        val stale = remember(tick) {
-                            com.zinax.stock.data.Devices.stale(com.zinax.stock.data.Devices.parse(prefs.devicesJson), prefs.deviceCode, System.currentTimeMillis())
-                        }
-                        stale.forEach { d ->
-                            StatusBadge(R.drawable.lucide_refresh_cw, "Phone ${d.device}${if (d.user.isNotBlank()) " (${d.user})" else ""} not synced ${d.daysSince(System.currentTimeMillis())} days", warn = true) {
-                                nav.navigate(Routes.SETTINGS)
-                            }
-                        }
-                    }
-                    if (low.isNotEmpty()) StatusBadge(R.drawable.lucide_package_check, "${low.size} low stock", warn = true) { nav.navigate(Routes.LOW) }
-                }
-            }
-            if (look.header != null) {
-                GradientHeader(look.header, badges, syncNow, onLock = { Graph.session.lock() }, onSettings = { nav.navigate(Routes.SETTINGS) })
-            }
-            Column(
-                (if (fits) Modifier.weight(1f) else Modifier).padding(horizontal = 16.dp).padding(bottom = 6.dp, top = if (emerald) 0.dp else 6.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-            val rowMod = if (fits) Modifier.weight(1f) else Modifier
-            if (!emerald) badges()
-            update?.let { u ->
-                Surface(
-                    color = status.okSoft, shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { Share.openUrl(context, u.url) },
-                ) {
-                    Text(
-                        "New version ${u.name.ifBlank { "available" }} · tap to download (now ${installed.second})",
-                        color = status.ok, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            val now: @Composable (Color) -> Unit = { color ->
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    me?.let { StatusLine(R.drawable.lucide_user_round, it.name, color) }
+                    StatusLine(R.drawable.lucide_printer, printer ?: "No printer", color)
+                    StatusLine(
+                        if (syncFailed) R.drawable.lucide_circle_alert else R.drawable.lucide_circle_check,
+                        when {
+                            syncFailed -> "Sync failed"
+                            lastSync == 0L -> "Not synced yet"
+                            Format.date(lastSync) == Format.date(System.currentTimeMillis()) -> "Synced ${Format.dateTime(lastSync).substringAfter(' ')}"
+                            else -> "Synced ${Format.dateTime(lastSync)}"
+                        },
+                        color,
                     )
                 }
             }
+            if (look.header != null) {
+                GradientHeader(look.header, { now(Color.White) }, syncNow, onLock = { Graph.session.lock() }, onSettings = { nav.navigate(Routes.settings()) })
+            }
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = if (emerald) 12.dp else 2.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (!emerald) now(MaterialTheme.colorScheme.onSurfaceVariant)
+                update?.let { u ->
+                    Surface(
+                        color = status.okSoft, shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { Share.openUrl(context, u.url) },
+                    ) {
+                        Text(
+                            "New version ${u.name.ifBlank { "available" }} · tap to download (now ${installed.second})",
+                            color = status.ok, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
+                    }
+                }
 
-            val latest = shipments.firstOrNull()
-            Row(rowMod, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile(R.drawable.lucide_package_check, "Receive", if (canReceive) "Open a pallet, print labels" else "Admin only",
-                    primary = true, modifier = Modifier.weight(1f), fill = fits) {
-                    if (!canReceive) adminOnly()
-                    else if (latest != null) nav.navigate(Routes.receive(latest.id)) else nav.navigate(Routes.IMPORT)
+                // Only what needs someone; on a normal day this row is not there.
+                val stale = remember(tick, isAdmin) {
+                    if (!isAdmin) emptyList()
+                    else com.zinax.stock.data.Devices.stale(com.zinax.stock.data.Devices.parse(prefs.devicesJson), prefs.deviceCode, System.currentTimeMillis())
                 }
-                Tile(R.drawable.lucide_truck, "Ship out", "Scan or type a label", modifier = Modifier.weight(1f), fill = fits) {
-                    nav.navigate(Routes.SHIP_OUT)
+                if (syncFailed || printer == null || pending > 0 || low.isNotEmpty() || stale.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (syncFailed) Alert(R.drawable.lucide_circle_alert, "Sync failed") { scope.launch { snackbar.showSnackbar(syncMessage) } }
+                        if (printer == null) Alert(R.drawable.lucide_printer, "No printer") { nav.navigate(Routes.settings(SettingsPage.PRINTER.id)) }
+                        if (pending > 0) Alert(R.drawable.lucide_refresh_cw, "$pending to sync", syncNow)
+                        if (low.isNotEmpty()) Alert(R.drawable.lucide_triangle_alert, "${low.size} low stock") { nav.navigate(Routes.LOW) }
+                        stale.forEach { d ->
+                            Alert(
+                                R.drawable.lucide_smartphone,
+                                "Phone ${d.device}${if (d.user.isNotBlank()) " (${d.user})" else ""} not synced ${d.daysSince(System.currentTimeMillis())} days",
+                            ) { nav.navigate(Routes.settings(SettingsPage.SHEET.id)) }
+                        }
+                    }
                 }
-            }
-            Row(rowMod, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile(R.drawable.lucide_scissors, "Cut", "Metres for a customer", modifier = Modifier.weight(1f), fill = fits) {
-                    nav.navigate(Routes.cut())
-                }
-                val open = stock.count { it.isOpen }
-                Tile(
-                    R.drawable.lucide_boxes, "Stock",
-                    "${stock.size} packages · ${stock.map { it.code }.distinct().size} codes" + if (open > 0) " · $open open" else "",
-                    modifier = Modifier.weight(1f), fill = fits,
-                ) { nav.navigate(Routes.STOCK) }
-            }
-            Row(rowMod, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile(R.drawable.lucide_truck, "Shipments", if (canReceive) latest?.name ?: "None yet" else "Admin only",
-                    modifier = Modifier.weight(1f), fill = fits) {
-                    if (canReceive) nav.navigate(Routes.SHIPMENTS) else adminOnly()
-                }
-                Tile(R.drawable.lucide_file_chart_column, "Reports", "Out, cuts, waste, in, moved", modifier = Modifier.weight(1f), fill = fits) {
-                    nav.navigate(Routes.OUT_REPORT)
-                }
-            }
 
-            SyncStatus(
-                failed = syncMessage.startsWith("Sync failed"),
-                syncLine = syncMessage,
-                infoLine = "Last receive " + (stock.maxByOrNull { it.receivedAt }?.let { Format.date(it.receivedAt) } ?: "—") + " · WhatsApp $reminder",
-            )
+                ScanCard { nav.navigate(Routes.history()) }
+                TileRow {
+                    Tile(R.drawable.lucide_truck, "Ship out", "For a customer", it) { nav.navigate(Routes.shipOut()) }
+                    Tile(R.drawable.lucide_scissors, "Cut", "Metres from a roll", it) { nav.navigate(Routes.cut()) }
+                }
+                TileRow {
+                    Tile(R.drawable.lucide_boxes, "Stock", "${stock.size} packages", it) { nav.navigate(Routes.STOCK) }
+                    if (canReceive) Tile(R.drawable.lucide_package_plus, "Receive", "Shipments, labels", it) { nav.navigate(Routes.RECEIVE_HOME) }
+                    else Tile(R.drawable.lucide_move, "Move", "Scan rolls to a place", it) { nav.navigate(Routes.MOVE_SCAN) }
+                }
 
-            val pendingCount = if (isAdmin) waiting.size else myWaiting
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton(R.drawable.lucide_scan_line, "Move by scan", Modifier.weight(1f)) { nav.navigate(Routes.MOVE_SCAN) }
-                PillButton(
-                    R.drawable.lucide_clipboard_list,
-                    (if (isAdmin) "Requests" else "My requests") + if (pendingCount > 0) " ($pendingCount)" else "",
-                    Modifier.weight(1f),
-                ) { nav.navigate(Routes.requests()) }
-            }
-            if (canReceive) {
+                val waitingCount = if (isAdmin) waiting.size else myWaiting
+                RowList(
+                    listOfNotNull(
+                        RowItem(R.drawable.lucide_move, "Move by scan") { nav.navigate(Routes.MOVE_SCAN) }.takeIf { canReceive },
+                        RowItem(R.drawable.lucide_clipboard_check, "Stock count") { nav.navigate(Routes.COUNT) },
+                        RowItem(R.drawable.lucide_file_chart_column, "Reports") { nav.navigate(Routes.OUT_REPORT) },
+                        RowItem(
+                            R.drawable.lucide_clipboard_list, if (isAdmin) "Requests" else "My requests",
+                            badge = if (waitingCount > 0) "$waitingCount waiting" else null,
+                        ) { nav.navigate(Routes.requests()) },
+                    ),
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PillButton(R.drawable.lucide_download, "Import list", Modifier.weight(1f)) { nav.navigate(Routes.IMPORT) }
-                    PillButton(R.drawable.lucide_printer, "Print by hand", Modifier.weight(1f)) { nav.navigate(Routes.manual()) }
+                    PillButton(R.drawable.lucide_share_2, "Send stock list", Modifier.weight(1f)) { sending = true }
+                    PillButton(R.drawable.lucide_sheet, "Google Sheet", Modifier.weight(1f)) {
+                        if (sheetUrl.isNotBlank()) Share.openUrl(context, sheetUrl)
+                        else scope.launch { snackbar.showSnackbar("The Google Sheet is not set up yet. An admin does it in Settings.") }
+                    }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (canReceive) PillButton(R.drawable.lucide_package_check, "Receive by scan", Modifier.weight(1f)) { nav.navigate(Routes.RECEIVE_SCAN) }
-                PillButton(R.drawable.lucide_scan_line, "Label history", Modifier.weight(1f)) { nav.navigate(Routes.history()) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton(R.drawable.lucide_file_spreadsheet, "Send Excel", Modifier.weight(1f), primary = true) {
-                    scope.launch { Graph.shareStockReport(context, excel = true) }
-                }
-                PillButton(R.drawable.lucide_message_square, "Send as text", Modifier.weight(1f)) {
-                    scope.launch { Graph.shareStockReport(context, excel = false) }
-                }
-            }
-            SheetButton(sheetUrl.isNotBlank()) { Share.openUrl(context, sheetUrl) }
-            }
-        }
-        }
         }
     }
+
+    if (sending) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { sending = false },
+        title = { Text("Send stock list") },
+        text = {
+            val send: (Boolean) -> Unit = { excel -> sending = false; scope.launch { Graph.shareStockReport(context, excel = excel) } }
+            RowList(
+                listOf(
+                    RowItem(R.drawable.lucide_file_spreadsheet, "Excel file", "The whole stock") { send(true) },
+                    RowItem(R.drawable.lucide_message_square, "Text message", "Stock, and today's ship-outs and cuts") { send(false) },
+                ),
+            )
+        },
+        confirmButton = { TextButton(onClick = { sending = false }) { Text("Cancel") } },
+    )
 }
 
 /** Theme 2 header: green gradient up to the top edge, curved bottom, faint circles, white title and round buttons. */
 @Composable
-private fun GradientHeader(brush: Brush, badges: @Composable () -> Unit, onSync: () -> Unit, onLock: () -> Unit, onSettings: () -> Unit) {
+private fun GradientHeader(brush: Brush, now: @Composable () -> Unit, onSync: () -> Unit, onLock: () -> Unit, onSettings: () -> Unit) {
     val shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
     Box(Modifier.fillMaxWidth().clip(shape).background(brush)) {
         // Decorative translucent circles.
@@ -316,13 +288,13 @@ private fun GradientHeader(brush: Brush, badges: @Composable () -> Unit, onSync:
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(painterResource(R.drawable.lucide_boxes), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
-                Text("Zinax Stock", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
+                Text("Zinax Stock", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
                 val circle = Color.White.copy(alpha = 0.18f)
                 HeaderButton(R.drawable.lucide_refresh_cw, "Sync now", Color.White, circle, onSync)
                 HeaderButton(R.drawable.lucide_lock_keyhole, "Lock", Color.White, circle, onLock)
                 HeaderButton(R.drawable.lucide_settings, "Settings", Color.White, circle, onSettings)
             }
-            badges()
+            now()
         }
     }
 }
@@ -341,162 +313,96 @@ private fun HeaderButton(icon: Int, label: String, tint: Color, circle: Color?, 
     }
 }
 
-/** Sync time, last receive and WhatsApp reminder; red with a warning icon when the last sync failed. */
+/** Who is signed in, the printer, the last sync: small, under the title. */
 @Composable
-private fun SyncStatus(failed: Boolean, syncLine: String, infoLine: String) {
-    val look = LocalLook.current
+private fun StatusLine(icon: Int, text: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(17.dp))
+        Text(text, color = color, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Something that needs attention, in amber; a tap goes to it. */
+@Composable
+private fun Alert(icon: Int, text: String, onClick: () -> Unit) {
     val status = LocalStatus.current
-    val content: @Composable () -> Unit = {
-        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(
-                painterResource(if (failed) R.drawable.lucide_circle_alert else R.drawable.lucide_circle_check), contentDescription = null,
-                tint = if (failed) status.bad else look.success, modifier = Modifier.size(20.dp).padding(top = 1.dp),
-            )
-            Column {
-                if (look.syncPanel != null) {
-                    Text(syncLine, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        color = if (failed) status.bad else look.badgeText)
-                    Text(infoLine, fontSize = 14.sp, color = look.syncText)
-                } else {
-                    Text(infoLine, fontSize = 14.sp, color = look.syncText)
-                    Text(syncLine, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (failed) status.bad else look.syncText)
-                }
+    Surface(onClick = onClick, color = status.warnSoft, shape = RoundedCornerShape(50)) {
+        Row(
+            Modifier.heightIn(min = 36.dp).padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(painterResource(icon), contentDescription = null, tint = status.warn, modifier = Modifier.size(18.dp))
+            Text(text, color = status.warn, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** The big button of the page: scan any label to see it and act on it. */
+@Composable
+private fun ScanCard(onClick: () -> Unit) {
+    val look = LocalLook.current
+    val shape = RoundedCornerShape(look.cardRadius)
+    Surface(onClick = onClick, shape = shape, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.background(look.primaryCard).padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Icon(painterResource(R.drawable.lucide_scan_line), contentDescription = null, tint = Color.White, modifier = Modifier.size(40.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Scan a label", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text("Its history, and ship, cut or move it", color = Color.White, fontSize = 15.sp, lineHeight = 20.sp)
             }
         }
     }
-    if (look.syncPanel != null) {
-        Surface(color = look.syncPanel, shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, look.syncBorder), modifier = Modifier.fillMaxWidth()) {
-            Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) { content() }
-        }
-    } else {
-        content()
+}
+
+/** Two tiles of the same height. */
+@Composable
+private fun TileRow(content: @Composable RowScope.(Modifier) -> Unit) {
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        content(Modifier.weight(1f).fillMaxHeight())
     }
 }
 
-/** User and printer status on light mint; amber when something needs attention. */
+/** A pill button with an icon. */
 @Composable
-private fun StatusBadge(icon: Int, text: String, warn: Boolean = false, onClick: (() -> Unit)? = null) {
-    val status = LocalStatus.current
-    val look = LocalLook.current
-    val fg = if (warn) status.warn else look.badgeText
-    Surface(
-        color = if (warn) status.warnSoft else look.badge, shape = RoundedCornerShape(50),
-        modifier = if (onClick != null) Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onClick) else Modifier,
-    ) {
-        Row(
-            Modifier.padding(start = 8.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(painterResource(icon), contentDescription = null, tint = if (warn) status.warn else look.badgeIcon, modifier = Modifier.size(18.dp))
-            Text(text, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-/** A pill button with an icon; [primary] is the solid or gradient call to action. */
-@Composable
-private fun PillButton(icon: Int, text: String, modifier: Modifier, primary: Boolean = false, onClick: () -> Unit) {
+private fun PillButton(icon: Int, text: String, modifier: Modifier, onClick: () -> Unit) {
     val look = LocalLook.current
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(50)
-    val fg = if (primary) Color.White else look.buttonText
     Surface(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 50.dp),
-        shape = shape,
-        color = if (primary && look.primaryButton == null) scheme.primary else if (primary) Color.Transparent else scheme.surface,
-        border = if (primary) null else BorderStroke(1.dp, look.buttonBorder),
-        shadowElevation = if (primary) 4.dp else 1.dp,
+        onClick = onClick, modifier = modifier.heightIn(min = 50.dp), shape = RoundedCornerShape(50),
+        color = scheme.surface, border = BorderStroke(1.dp, scheme.outline),
     ) {
         Row(
-            (if (primary && look.primaryButton != null) Modifier.background(look.primaryButton) else Modifier)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
-            Icon(painterResource(icon), contentDescription = null, tint = if (primary) Color.White else look.buttonIcon, modifier = Modifier.size(24.dp))
-            Text(text, color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(painterResource(icon), contentDescription = null, tint = look.buttonIcon, modifier = Modifier.size(21.dp))
+            Text(text, color = look.buttonText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
-/** Open Google Sheet, full width; Theme 2 shows the green Sheets icon and an open-link arrow. */
+/** A main job of the day: icon, bold name, one line about it. */
 @Composable
-private fun SheetButton(enabled: Boolean, onClick: () -> Unit) {
+private fun Tile(icon: Int, title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
     val look = LocalLook.current
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).alpha(if (enabled) 1f else 0.5f),
-        shape = RoundedCornerShape(50),
-        color = look.sheetButton,
-        border = BorderStroke(1.dp, look.buttonBorder),
-        shadowElevation = 1.dp,
-    ) {
-        Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        ) {
-            if (look.sheetBrandIcon) Image(painterResource(R.drawable.ic_google_sheets), contentDescription = null, modifier = Modifier.size(24.dp))
-            else Icon(painterResource(R.drawable.lucide_sheet), contentDescription = null, tint = look.buttonIcon, modifier = Modifier.size(24.dp))
-            Text(
-                if (enabled) "Open Google Sheet" else "Google Sheet (set up in Settings)",
-                color = look.buttonText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            Icon(painterResource(R.drawable.lucide_external_link), contentDescription = null, tint = look.buttonIcon, modifier = Modifier.size(20.dp))
-        }
-    }
-}
-
-/** A dashboard card: icon, bold title, description, chevron. [primary] is the gradient card. */
-@Composable
-private fun Tile(
-    icon: Int, title: String, subtitle: String, modifier: Modifier = Modifier, primary: Boolean = false, fill: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val look = LocalLook.current
-    val scheme = MaterialTheme.colorScheme
-    val fg = if (primary) Color.White else look.heading
-    val sub = if (primary) Color.White.copy(alpha = 0.9f) else look.body
-    // Large system fonts: a smaller title so names like SHIPMENTS stay on one line.
-    val titleSize = if (LocalDensity.current.fontScale <= 1.15f) 24.sp else 20.sp
     val shape = RoundedCornerShape(look.cardRadius)
     Surface(
-        onClick = onClick,
-        modifier = (if (fill) modifier.fillMaxHeight() else modifier.heightIn(min = 128.dp))
-            .shadow(look.cardElevation, shape, ambientColor = look.shadow, spotColor = look.shadow),
-        shape = shape,
-        color = if (primary) Color.Transparent else scheme.surface,
-        border = if (primary) null else BorderStroke(1.dp, look.cardBorder),
+        onClick = onClick, shape = shape, color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, look.cardBorder),
+        modifier = modifier.shadow(look.cardElevation, shape, ambientColor = look.shadow, spotColor = look.shadow),
     ) {
-        Box(Modifier.fillMaxSize().then(if (primary) Modifier.background(look.primaryCard) else Modifier)) {
-            Column(
-                Modifier.padding(start = 16.dp, top = 14.dp, end = 28.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                val box = when {
-                    look.iconBox == null -> null
-                    primary -> Color.White.copy(alpha = 0.18f)
-                    else -> look.iconBox
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 13.dp)) {
+            if (look.iconBox != null) {
+                Box(Modifier.size(44.dp).background(look.iconBox, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(icon), contentDescription = null, tint = look.icon, modifier = Modifier.size(26.dp))
                 }
-                val tint = if (primary) Color.White else look.icon
-                if (box != null) {
-                    Box(Modifier.size(48.dp).background(box, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
-                    }
-                } else {
-                    Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(32.dp))
-                }
-                Text(title.uppercase(), color = fg, fontSize = titleSize, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, color = sub, fontSize = 16.sp, lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            } else {
+                Icon(painterResource(icon), contentDescription = null, tint = look.icon, modifier = Modifier.size(32.dp))
             }
-            Icon(
-                painterResource(R.drawable.lucide_chevron_right), contentDescription = null,
-                tint = if (primary) Color.White else look.chevron,
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(22.dp),
-            )
+            Text(title, color = look.heading, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+            Text(subtitle, color = look.body, fontSize = 14.sp, lineHeight = 18.sp)
         }
     }
 }

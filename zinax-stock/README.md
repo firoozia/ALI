@@ -21,7 +21,7 @@
    - Execute as: **Me**
    - Who has access: **Anyone**
 5. آدرس Web app را که به `/exec` ختم می‌شود کپی کنید.
-6. در برنامه: **Settings → Google Sheet**، آدرس و Token را وارد کنید و **Sync now** را بزنید. لینک شیت خودکار پر می‌شود.
+6. در برنامه: **Settings → Google Sheet and phones**، آدرس و Token را وارد کنید و **Sync now** را بزنید. لینک شیت خودکار پر می‌شود.
 
 شیت‌ها:
 
@@ -43,11 +43,11 @@
 ## راه‌اندازی پرینتر XP-420B
 
 1. پرینتر را روشن کنید و در **تنظیمات بلوتوث اندروید** با آن جفت (Pair) شوید. رمز معمولاً `0000` یا `1234` است.
-2. در برنامه، **Settings → Printer** پرینتر را انتخاب کنید.
+2. در برنامه، **Settings → Printer and labels** پرینتر را انتخاب کنید.
 3. لیبل ۵۸×۳۹ میلی‌متر بگذارید و **Print test label** را بزنید.
 4. اگر لیبل بین دو برچسب چاپ شد، `Gap mm` را تنظیم کنید (معمولاً ۲). اگر وارونه چاپ شد، `Rotate label 180°` را بزنید. اگر سیاه و سفید برعکس بود، `Invert` را روشن کنید.
 
-اگر چند گوشی دارید، در **Settings → This phone** به هر گوشی یک حرف متفاوت بدهید (A، B، C). این حرف در شناسه لیبل می‌آید و شناسه‌ها هیچ‌وقت تکراری نمی‌شوند.
+اگر چند گوشی دارید، در **Settings → Google Sheet and phones** به هر گوشی یک حرف متفاوت بدهید (A، B، C). این حرف در شناسه لیبل می‌آید و شناسه‌ها هیچ‌وقت تکراری نمی‌شوند.
 
 ## روند کار
 
@@ -158,7 +158,7 @@
 
 ## تاریخچه لیبل (نسخه 2.13.0)
 
-- صفحه اصلی ← **Label history** (یا در Stock دکمه **History** زیر هر رول). لیبل را اسکن کنید: کد، وضعیت، باقی‌مانده، محل، محموله، پالت، تاریخ ورود و **چه کسی وارد کرد**، و بعد همه اتفاقات آن (ورود، جابه‌جایی، برش، خروج، خرابی، اصلاح، حذف، Undo) با تاریخ، ساعت و نام کاربر.
+- صفحه اصلی ← **Scan a label** (یا در Stock دکمه **History** زیر هر رول). لیبل را اسکن کنید: کد، وضعیت، باقی‌مانده، محل، محموله، پالت، تاریخ ورود و **چه کسی وارد کرد**، و بعد همه اتفاقات آن (ورود، جابه‌جایی، برش، خروج، خرابی، اصلاح، حذف، Undo) با تاریخ، ساعت و نام کاربر.
 
 ## انبارگردانی (نسخه 2.12.0)
 
@@ -193,3 +193,14 @@ Requires JDK 17 and the Android SDK (compileSdk 35). CI builds the APK on every 
 The signing key in `app/zinax-debug.keystore` is committed so every build installs as an update. This repository is public, so anyone can sign an APK with that key. That only matters if someone could install a fake update on your phones; for a store release, move the key to a GitHub secret.
 
 Apps Script logic test: `node apps-script/test.js apps-script/Code.gs`
+
+## صفحه اصلی و Settings جدید (نسخه 2.20.0)
+
+- **Scan a label:** دکمه بزرگ صفحه اصلی. با اسکن لیبل، مشخصات و تاریخچه رول می‌آید و همان‌جا می‌شود Ship out، Cut، Move یا Reprint زد. جای دکمه Label history را گرفته است.
+- **Receive:** محموله آخر با دکمه **Continue**، و Receive by scan، Import a packing list، Print by hand و All shipments همه در یک صفحه‌اند. کاربری که اجازه دریافت ندارد به جای آن کاشی **Move** را می‌بیند.
+- **Settings** یک فهرست کوتاه است و هر ردیف صفحه خودش را دارد:
+  - نام کاربر: PIN، اثر انگشت، قفل
+  - **Printer and labels:** پرینتر، Label size (و فاصله لیبل‌ها)، QR size on rolls، Print quality، چاپ خودکار
+  - **Appearance and language** و **Daily stock reminder**
+  - فقط ادمین: **Products and groups**، **Places** (قبلاً Locations)، **Cutting and customers**، **Users and security**، **Google Sheet and phones** (آدرس شیت، فهرست گوشی‌ها، حرف این گوشی)
+- **Send stock list** در صفحه اصلی می‌پرسد فایل اکسل باشد یا پیام متنی.

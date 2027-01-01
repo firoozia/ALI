@@ -108,7 +108,6 @@ fun LabelSizeSection() {
                 setup, Modifier.weight(1f),
             )
         }
-        RollScaleSection(w, h)
     }
 }
 
@@ -118,11 +117,12 @@ fun LabelSizeSection() {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RollScaleSection(w: Int, h: Int) {
+fun RollScaleSection() {
     val prefs = Graph.prefs
+    val w = prefs.labelWidthMm
+    val h = prefs.labelHeightMm
     var scale by remember { mutableStateOf(prefs.rollScale) }
     var groups by remember { mutableStateOf(prefs.rollScaleGroups) }
-    Text("QR size on rolls", style = MaterialTheme.typography.labelLarge)
     Text(
         "For rolls with a narrow edge: on the roll and OPEN labels of the groups chosen below the QR prints smaller, " +
             "in the middle of the label's height, so it sits flat on the edge and scans. The code, size, amount and " +

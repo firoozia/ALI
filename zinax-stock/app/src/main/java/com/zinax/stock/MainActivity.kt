@@ -46,6 +46,7 @@ import com.zinax.stock.ui.ImportScreen
 import com.zinax.stock.ui.ManualScreen
 import com.zinax.stock.ui.ReportsScreen
 import com.zinax.stock.ui.PrintDialog
+import com.zinax.stock.ui.ReceiveHomeScreen
 import com.zinax.stock.ui.ReceiveScreen
 import com.zinax.stock.ui.SettingsScreen
 import com.zinax.stock.ui.ShipOutScreen
@@ -60,9 +61,15 @@ object Routes {
     const val RECEIVE = "receive/{shipmentId}"
     const val CHECK = "check/{shipmentId}"
     const val MANUAL = "manual?shipmentId={shipmentId}&pallet={pallet}"
-    const val SHIP_OUT = "shipout"
+    const val SHIP_OUT = "shipout?item={item}"
+
+    fun shipOut(itemId: String? = null) = "shipout?item=${android.net.Uri.encode(itemId.orEmpty())}"
+    const val RECEIVE_HOME = "receivehome"
     const val STOCK = "stock"
-    const val SETTINGS = "settings"
+    const val SETTINGS = "settings?page={page}"
+
+    /** Settings, or one page of it. */
+    fun settings(page: String = "") = "settings?page=$page"
     const val OUT_REPORT = "outreport"
     const val CUT = "cut?item={item}"
     const val CUSTOMERS = "customers"
@@ -170,6 +177,7 @@ class MainActivity : FragmentActivity() {
                     composable(Routes.IMPORT) { ImportScreen(onBack = back, onSaved = { id ->
                         nav.navigate(Routes.receive(id)) { popUpTo(Routes.IMPORT) { inclusive = true } }
                     }) }
+                    composable(Routes.RECEIVE_HOME) { ReceiveHomeScreen(nav, onBack = back) }
                     composable(Routes.SHIPMENTS) { ShipmentsScreen(nav, onBack = back) }
                     composable(Routes.RECEIVE, listOf(navArgument("shipmentId") { type = NavType.StringType })) {
                         ReceiveScreen(it.arguments?.getString("shipmentId").orEmpty(), nav, onBack = back)
@@ -190,11 +198,11 @@ class MainActivity : FragmentActivity() {
                             onBack = back,
                         )
                     }
-                    composable(Routes.SHIP_OUT) { ShipOutScreen(onBack = back, onReport = { nav.navigate(Routes.OUT_REPORT) }, onReturn = { nav.navigate(Routes.RETURN) }) }
+                    composable(Routes.SHIP_OUT, listOf(navArgument("item") { type = NavType.StringType; defaultValue = "" })) { ShipOutScreen(startItem = it.arguments?.getString("item").orEmpty().ifEmpty { null }, onBack = back, onReport = { nav.navigate(Routes.OUT_REPORT) }, onReturn = { nav.navigate(Routes.RETURN) }) }
                     composable(Routes.STOCK) {
                         StockScreen(onBack = back, onCut = { id -> nav.navigate(Routes.cut(id)) }, onMoveScan = { nav.navigate(Routes.MOVE_SCAN) }, onCount = { nav.navigate(Routes.COUNT) }, onHistory = { id -> nav.navigate(Routes.history(id)) })
                     }
-                    composable(Routes.SETTINGS) { SettingsScreen(onBack = back, onCustomers = { nav.navigate(Routes.CUSTOMERS) }, onUsers = { nav.navigate(Routes.USERS) }, onCatalog = { nav.navigate(Routes.CATALOG) }) }
+                    composable(Routes.SETTINGS, listOf(navArgument("page") { type = NavType.StringType; defaultValue = "" })) { SettingsScreen(page = it.arguments?.getString("page").orEmpty(), onPage = { p -> nav.navigate(Routes.settings(p)) }, onBack = back, onCustomers = { nav.navigate(Routes.CUSTOMERS) }, onUsers = { nav.navigate(Routes.USERS) }, onCatalog = { nav.navigate(Routes.CATALOG) }) }
                     composable(Routes.CUT, listOf(navArgument("item") { type = NavType.StringType; defaultValue = "" })) {
                         CutScreen(startItem = it.arguments?.getString("item").orEmpty().ifEmpty { null }, onBack = back)
                     }
@@ -206,7 +214,10 @@ class MainActivity : FragmentActivity() {
                     composable(Routes.RETURN) { ReturnScreen(onBack = back) }
                     composable(Routes.LOW) { LowStockScreen(onBack = back, onCatalog = { nav.navigate(Routes.CATALOG) }) }
                     composable(Routes.HISTORY, listOf(navArgument("id") { type = NavType.StringType; defaultValue = "" })) {
-                        ItemHistoryScreen(it.arguments?.getString("id").orEmpty(), onBack = back)
+                        ItemHistoryScreen(
+                            it.arguments?.getString("id").orEmpty(),
+                            onShip = { id -> nav.navigate(Routes.shipOut(id)) }, onCut = { id -> nav.navigate(Routes.cut(id)) }, onBack = back,
+                        )
                     }
                     composable(Routes.CATALOG) { CatalogScreen(onBack = back) }
                     composable(

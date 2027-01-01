@@ -236,5 +236,71 @@ Check the spelling, or look in all groups and places. ⇒ املای کد را �
 Show all stock ⇒ نمایش همه‌ی موجودی
 All sizes ⇒ همه‌ی سایزها
 No size ⇒ بدون سایز
+Not synced yet ⇒ هنوز همگام نشده
+Synced {} ⇒ همگام شد {}
+For a customer ⇒ برای مشتری
+Metres from a roll ⇒ چند متر از یک رول
+Shipments, labels ⇒ محموله‌ها و لیبل‌ها
+Scan rolls to a place ⇒ بردن رول‌ها با اسکن
+{} waiting ⇒ {} در انتظار
+Send stock list ⇒ ارسال فهرست موجودی
+The Google Sheet is not set up yet. An admin does it in Settings. ⇒ گوگل‌شیت هنوز تنظیم نشده است. مدیر آن را در تنظیمات انجام می‌دهد.
+Excel file ⇒ فایل اکسل
+The whole stock ⇒ کل موجودی
+Text message ⇒ پیام متنی
+Stock, and today's ship-outs and cuts ⇒ موجودی، و خروج‌ها و برش‌های امروز
+Its history, and ship, cut or move it ⇒ تاریخچه، خروج، برش یا جابه‌جایی آن
+My PIN and lock ⇒ پین و قفل من
+Printer and labels ⇒ پرینتر و لیبل‌ها
+Label size ⇒ سایز لیبل
+Print quality ⇒ کیفیت چاپ
+Appearance and language ⇒ ظاهر و زبان
+Daily stock reminder ⇒ یادآور روزانه‌ی موجودی
+Places ⇒ محل‌ها
+Cutting and customers ⇒ برش و مشتری‌ها
+Google Sheet and phones ⇒ گوگل‌شیت و گوشی‌ها
+Sync ⇒ همگام‌سازی
+Products and groups ⇒ محصول‌ها و گروه‌ها
+{} groups ⇒ {} گروه
+1 place ⇒ 1 محل
+{} places ⇒ {} محل
+Never asks about a short end ⇒ هیچ‌وقت درباره‌ی ته رول نمی‌پرسد
+Asks when less than {} is left ⇒ وقتی کمتر از {} بماند می‌پرسد
+Locks after {} min without use ⇒ بعد از {} دقیقه بی‌کاری قفل می‌شود
+Locks when leaving the app ⇒ با خروج از برنامه قفل می‌شود
+Does not lock by itself ⇒ خودش قفل نمی‌شود
+PIN, fingerprint, lock ⇒ پین، اثر انگشت، قفل
+Warehouse ⇒ انبار
+Management ⇒ مدیریت
+Chosen ⇒ انتخاب شده
+Choose one below ⇒ یکی را از پایین انتخاب کنید
+Change ⇒ تغییر
+gap {} mm ⇒ فاصله {} mm
+Full size ⇒ اندازه‌ی کامل
+Darkness {} ⇒ تیرگی {}
+Speed {} ⇒ سرعت {}
+Print automatically after ⇒ چاپ خودکار بعد از
+Customer label ⇒ لیبل مشتری
+Damage report ⇒ گزارش خرابی
+DAMAGED label ⇒ لیبل DAMAGED
+Undo of a cut ⇒ لغو برش
+OPEN label for the new roll ⇒ لیبل OPEN برای رول جدید
+Split at a joint ⇒ تقسیم از محل اتصال
+Labels of both rolls ⇒ لیبل هر دو رول
+Latest shipment ⇒ آخرین محموله
+Open shipment ⇒ باز کردن محموله
+Continue ⇒ ادامه
+Check ⇒ بررسی
+Other ways to receive ⇒ راه‌های دیگر ورود
+Cartons the supplier already labelled ⇒ کارتن‌هایی که تأمین‌کننده لیبل زده
+Import a packing list ⇒ وارد کردن پکینگ لیست
+Excel or CSV file ⇒ فایل اکسل یا CSV
+One item without a list ⇒ یک کالا بدون لیست
+Earlier ⇒ قبلی‌ها
+All shipments ⇒ همه‌ی محموله‌ها
+Scan next ⇒ اسکن بعدی
+Details ⇒ جزئیات
+Emerald ⇒ زمردی
+Teal ⇒ فیروزه‌ای
 """
 }
