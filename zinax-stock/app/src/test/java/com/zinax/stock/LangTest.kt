@@ -32,6 +32,11 @@ class LangTest {
         assertEquals("14 کارتن (3 برش), 210 PAIR", t("14 cartons (3 cut), 210 PAIR"))
     }
 
+    @Test fun the_line_over_the_stock_list() {
+        assertEquals("154 بسته · 12 مدل در موجودی · 154 pcs", t("154 packages · 12 models in stock · 154 pcs"))
+        assertEquals("9 بسته · 1 کد · 3 مدل در Showroom · 9 pcs", t("9 packages · 1 code · 3 models in Showroom · 9 pcs"))
+    }
+
     @Test fun sentences_with_values_and_surrounding_spaces() {
         assertEquals("  فقط رول‌های باز", t("  open rolls only"))
         assertTrue(t("Only 5 m left on ZX-261014-A0001").startsWith("فقط"))

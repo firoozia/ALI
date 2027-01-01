@@ -220,7 +220,10 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
                 }
             } else item {
                 Text(
-                    "${shown.size} packages · ${shown.map { it.code }.distinct().size} codes" + (place?.let { " in $it" } ?: " in stock") +
+                    "${shown.size} ${Report.plural("package", shown.size)} · " +
+                        shown.partition { Category.sizeIsModel(it.category) }.let { (tools, rest) ->
+                            Report.codesAndModels(rest.map { it.code }.distinct().size, tools.map { cardKey(it) }.distinct().size)
+                        } + (place?.let { " in $it" } ?: " in stock") +
                         (if (openOnly) " · open rolls only" else "") +
                         " · " + shown.groupBy { it.unit }.entries.joinToString(", ") { (u, l) -> Format.qtyUnit(l.sumOf { it.remaining }, u) },
                     style = MaterialTheme.typography.bodySmall,
@@ -235,16 +238,18 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
                 val manySizes = list.map { it.size }.distinct().size > 1
                 val total = list.sumOf { it.remaining }
                 val opened = list.count { it.isOpen }
-                val pack = Report.plural(first.categoryEnum.pack, list.size)
                 val byPlace = list.groupBy { it.location.ifBlank { NO_LOCATION } }
                     .entries.sortedByDescending { it.value.size }
-                    .map { (p, l) -> Triple(p, l.size, Format.qtyUnit(l.sumOf { it.remaining }, first.unit) as String?) }
+                    .map { (p, l) ->
+                        val sum = l.sumOf { it.remaining }
+                        Triple(p, l.size.takeIf { !Report.countIsTotal(first.categoryEnum.pack, it, sum, first.unit) }, Format.qtyUnit(sum, first.unit))
+                    }
                 Panel(selected = open == key) {
                     Column(Modifier.clickable { open = if (open == key) null else key }) {
                         CodeRow(
                             code = first.code,
-                            title = (if (opened > 0) "${list.size - opened} full · $opened open" else "${list.size} $pack") +
-                                " · ${Format.qtyUnit(total, first.unit)}",
+                            title = if (opened > 0) "${list.size - opened} full · $opened open · ${Format.qtyUnit(total, first.unit)}"
+                                else Report.packsAndTotal(first.categoryEnum.pack, list.size, total, first.unit),
                             highlight = if (opened > 0) "$opened open" else null,
                             model = if (sizeIsModel) sizeText else "",
                             subtitle = (listOf(first.categoryEnum.label, if (sizeIsModel) "" else sizeText) +
@@ -286,8 +291,7 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
                         list.groupBy { it.location.ifBlank { NO_LOCATION } }.entries
                             .sortedByDescending { it.value.size }
                             .forEach { (where, rolls) ->
-                            PlaceHeader(where, "${rolls.size} ${Report.plural(first.categoryEnum.pack, rolls.size)} · " +
-                                Format.qtyUnit(rolls.sumOf { it.remaining }, first.unit))
+                            PlaceHeader(where, Report.packsAndTotal(first.categoryEnum.pack, rolls.size, rolls.sumOf { it.remaining }, first.unit))
                             rolls.sortedWith(compareByDescending<Item> { it.isOpen }.thenBy { if (it.isOpen) it.remaining else 0.0 }.thenBy { it.receivedAt })
                                 .forEach { item ->
                                 val chosen = roll == item.id

@@ -72,6 +72,19 @@ object Report {
 
     fun plural(word: String, n: Int) = if (n == 1) word else word + "s"
 
+    /** Whether the quantity says the same as the number of packages: 28 pieces that are 28 pcs. */
+    fun countIsTotal(pack: String, n: Int, total: Double, unit: String): Boolean =
+        Units.normalize(pack) == Units.normalize(unit) && kotlin.math.abs(total - n) < 1e-9
+
+    /** "3 rolls · 360 m", or only "28 pcs" where both would say the same. */
+    fun packsAndTotal(pack: String, n: Int, total: Double, unit: String): String =
+        (if (countIsTotal(pack, n, total, unit)) "" else "$n ${plural(pack, n)} · ") + Format.qtyUnit(total, unit)
+
+    /** "95 codes", "12 models" or "95 codes · 12 models"; models are products told apart by their size. */
+    fun codesAndModels(codes: Int, models: Int): String = listOfNotNull(
+        "$codes ${plural("code", codes)}".takeIf { codes > 0 }, "$models ${plural("model", models)}".takeIf { models > 0 },
+    ).joinToString(" · ")
+
     /** Workbook sent to WhatsApp: a summary sheet and one row per package. */
     fun stockWorkbook(lines: List<StockLine>, items: List<ItemRow>, nowMillis: Long): List<XlsxWriter.SheetData> {
         val stock = ArrayList<List<Any?>>()

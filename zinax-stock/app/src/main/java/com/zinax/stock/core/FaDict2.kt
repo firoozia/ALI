@@ -117,6 +117,12 @@ Open rolls ({}) ⇒ رول‌های باز ({})
 All places ⇒ همه‌ی مکان‌ها
 {} codes in stock ⇒ {} کد در موجودی
 {} codes in {} ⇒ {1} کد در {2}
+{} code in stock ⇒ {} کد در موجودی
+{} code in {} ⇒ {1} کد در {2}
+{} models in stock ⇒ {} مدل در موجودی
+{} models in {} ⇒ {1} مدل در {2}
+{} model in stock ⇒ {} مدل در موجودی
+{} model in {} ⇒ {1} مدل در {2}
 open rolls only ⇒ فقط رول‌های باز
 Delete all {} of {}? ⇒ حذف همه‌ی {1} مورد از {2}؟
 Delete all {} ⇒ حذف همه‌ی {}

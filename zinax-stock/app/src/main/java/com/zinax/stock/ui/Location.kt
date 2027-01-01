@@ -47,10 +47,10 @@ fun LocationBadge(name: String, count: Int? = null, total: String? = null) {
     }
 }
 
-/** Badges for each location of a group, most packages first. */
+/** Badges for each location of a group, most packages first; no count where the total already says it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LocationBadges(counts: List<Triple<String, Int, String?>>) {
+fun LocationBadges(counts: List<Triple<String, Int?, String?>>) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         counts.forEach { (name, n, total) -> LocationBadge(name, n, total) }
     }

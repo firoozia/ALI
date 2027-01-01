@@ -71,6 +71,9 @@ Scan or type a label ⇒ امسح أو اكتب ملصقاً
 Metres for a customer ⇒ أمتار لعميل
 {} packages ⇒ {} طرد
 {} codes ⇒ {} رمز
+{} code ⇒ {} رمز
+{} models ⇒ {} موديل
+{} model ⇒ {} موديل
 {} open ⇒ {} مفتوح
 {} full ⇒ {} كامل
 None yet ⇒ لا شيء بعد

@@ -71,6 +71,9 @@ Scan or type a label ⇒ اسکن یا تایپ لیبل
 Metres for a customer ⇒ متراژ برای مشتری
 {} packages ⇒ {} بسته
 {} codes ⇒ {} کد
+{} code ⇒ {} کد
+{} models ⇒ {} مدل
+{} model ⇒ {} مدل
 {} open ⇒ {} باز
 {} full ⇒ {} کامل
 None yet ⇒ هنوز نیست

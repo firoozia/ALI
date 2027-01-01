@@ -117,6 +117,12 @@ Open rolls ({}) ⇒ الرولات المفتوحة ({})
 All places ⇒ كل الأماكن
 {} codes in stock ⇒ {} رمز في المخزون
 {} codes in {} ⇒ {1} رمز في {2}
+{} code in stock ⇒ {} رمز في المخزون
+{} code in {} ⇒ {1} رمز في {2}
+{} models in stock ⇒ {} موديل في المخزون
+{} models in {} ⇒ {1} موديل في {2}
+{} model in stock ⇒ {} موديل في المخزون
+{} model in {} ⇒ {1} موديل في {2}
 open rolls only ⇒ الرولات المفتوحة فقط
 Delete all {} of {}? ⇒ حذف كل {1} من {2}؟
 Delete all {} ⇒ حذف كل {}
