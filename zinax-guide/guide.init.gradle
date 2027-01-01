@@ -1,0 +1,6 @@
+// Adds the guide's picture maker to the app's tests, only for the guide build.
+allprojects { p ->
+    p.plugins.withId("com.android.application") {
+        p.android.sourceSets.test.java.srcDir(new File(p.rootDir, "../zinax-guide/src"))
+    }
+}

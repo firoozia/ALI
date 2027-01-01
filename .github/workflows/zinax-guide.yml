@@ -1,0 +1,44 @@
+name: Zinax guide pictures
+
+# Draws the app's screens with made-up data for the picture guide (zinax-guide/). Builds no APK.
+on:
+  push:
+    paths:
+      - "zinax-guide/src/**"
+      - ".github/workflows/zinax-guide.yml"
+  workflow_dispatch:
+
+jobs:
+  pictures:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: zinax-stock
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Draw the screens
+        id: draw
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p app/build/guide
+          ./gradlew --no-daemon --init-script ../zinax-guide/guide.init.gradle testDebugUnitTest --tests '*GuidePictures*' 2>&1 | tee app/build/guide/log.txt
+      - name: Pack
+        run: cd app/build/guide && zip -qr ../../../guide-pictures.zip .
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: zinax-guide-pictures
+          name: Zinax guide pictures
+          prerelease: true
+          body: Screens of Zinax Stock with made-up data, for the picture guide. Not an app version.
+          files: zinax-stock/guide-pictures.zip
+      - name: Result
+        if: steps.draw.outcome != 'success'
+        run: exit 1
