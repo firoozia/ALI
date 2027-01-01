@@ -210,9 +210,18 @@ fun HomeScreen(nav: NavController) {
                     if (!isAdmin) emptyList()
                     else com.zinax.stock.data.Devices.stale(com.zinax.stock.data.Devices.parse(prefs.devicesJson), prefs.deviceCode, System.currentTimeMillis())
                 }
-                if (syncFailed || printer == null || pending > 0 || low.isNotEmpty() || stale.isNotEmpty()) {
+                val shared = remember(tick, isAdmin) {
+                    com.zinax.stock.data.Devices.sharedLetters(com.zinax.stock.data.Devices.parse(prefs.devicesJson), prefs.deviceCode, isAdmin)
+                }
+                if (syncFailed || shared.isNotEmpty() || printer == null || pending > 0 || low.isNotEmpty() || stale.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (syncFailed) Alert(R.drawable.lucide_circle_alert, "Sync failed") { scope.launch { snackbar.showSnackbar(syncMessage) } }
+                        shared.forEach { letter ->
+                            Alert(R.drawable.lucide_smartphone, "Two phones use letter $letter") {
+                                if (isAdmin) nav.navigate(Routes.settings(SettingsPage.SHEET.id))
+                                else scope.launch { snackbar.showSnackbar("Two phones can print the same label ID. Ask an admin to change the letter of one of them.") }
+                            }
+                        }
                         if (printer == null) Alert(R.drawable.lucide_printer, "No printer") { nav.navigate(Routes.settings(SettingsPage.PRINTER.id)) }
                         if (pending > 0) Alert(R.drawable.lucide_refresh_cw, "$pending to sync", syncNow)
                         if (low.isNotEmpty()) Alert(R.drawable.lucide_triangle_alert, "${low.size} low stock") { nav.navigate(Routes.LOW) }

@@ -32,7 +32,9 @@ const STOCK_BY_SIZE_DEFAULTS = ['G_TOOLS', 'G_SLIDE_DRAWER'];
 // Column order of each sheet. The first column is the row ID; ServerAt is set by this script.
 const SHEETS = {
   Items: ['ID', 'Category', 'Code', 'Size', 'Qty', 'Remaining', 'Unit', 'Status', 'Shipment', 'Pallet', 'NetKg', 'GrossKg',
-          'ReceivedAt', 'Location', 'Device', 'UpdatedAt', 'ServerAt', 'ShipmentId', 'ReservedFor', 'Check'],
+          'ReceivedAt', 'Location', 'Device', 'UpdatedAt', 'ServerAt', 'ShipmentId', 'ReservedFor', 'Check',
+          // Applied: the last Movements already counted in Remaining (see applyItems_). Filled by this script.
+          'Applied'],
   Movements: ['ID', 'ItemID', 'Type', 'Qty', 'Unit', 'Code', 'Size', 'Reference', 'At', 'Device', 'ServerAt', 'User',
               'Customer', 'Invoice'],
   Shipments: ['ID', 'Name', 'Source', 'CreatedAt', 'UpdatedAt', 'ServerAt'],
@@ -54,7 +56,8 @@ const SHEETS = {
   Requests: ['ID', 'Kind', 'Target', 'Summary', 'Reason', 'RequestedBy', 'Device', 'RequestedAt', 'Status', 'DecidedBy',
              'DecidedAt', 'Note', 'UpdatedAt', 'ServerAt', 'Payload'],
   // One row per phone: who used it and when it last synced, so a phone that stopped syncing is noticed.
-  Devices: ['Device', 'User', 'AppVersion', 'LastSync', 'LastSyncAt'],
+  // Phones: the phones seen with this letter, latest first. SharedAt: when two of them were last seen using it in turn.
+  Devices: ['Device', 'User', 'AppVersion', 'LastSync', 'LastSyncAt', 'Phones', 'SharedAt'],
   // Stock counts finished in the app: what was expected in a place, what was found, missing and extra.
   Counts: ['ID', 'Place', 'At', 'By', 'Device', 'Expected', 'Found', 'Missing', 'Extra', 'MissingIDs', 'ExtraIDs'],
 };
@@ -135,6 +138,7 @@ function doPost(e) {
     lock.waitLock(30000);
     if (req.action === 'ping') return json_({ ok: true, now: Date.now() });
     if (req.action === 'sync') return json_(sync_(req));
+    if (req.action === 'claim') return json_(claim_(req));
     return json_({ ok: false, error: 'Unknown action' });
   } catch (err) {
     return json_({ ok: false, error: String(err) });
@@ -160,16 +164,7 @@ function sync_(req) {
             blank_(u.netKg), blank_(u.grossKg), u.itemId || '', u.updatedAt, now, u.labelId || ''];
   }, 12);
 
-  upsert_('Items', req.items || [], function (i) {
-    return withCheck_([i.id, i.category, i.code, i.size, i.qty, i.remaining, i.unit, i.status, shipmentNames[i.shipmentId] || '',
-            i.pallet || '', blank_(i.netKg), blank_(i.grossKg), date_(i.receivedAt), i.location || '', i.device,
-            i.updatedAt, now, i.shipmentId || '', i.reservedFor || '']);
-  }, 15);
-
-  appendNew_('Movements', req.movements || [], function (m) {
-    return [m.id, m.itemId, m.type, m.qty, m.unit, m.code, m.size, m.reference || '', date_(m.at), m.device, now, m.user || '',
-            m.customer || '', m.invoice || ''];
-  });
+  applyItems_(req, now, shipmentNames);
 
   upsert_('Customers', req.customers || [], function (c) {
     return [c.id, c.name, date_(c.createdAt), c.createdBy || '', c.hidden ? true : false, c.updatedAt, now];
@@ -198,17 +193,13 @@ function sync_(req) {
     return [c.id, c.place || '', date_(c.at), c.user || '', c.device || '', Number(c.expected) || 0, Number(c.found) || 0,
             Number(c.missing) || 0, Number(c.extra) || 0, (c.missingIds || []).join(', '), (c.extraIds || []).join(', ')];
   });
-  if (req.device) {
-    upsert_('Devices', [req], function (d) {
-      return [String(d.device), d.user || '', d.appVersion || '', date_(now), now];
-    }, 4);
-  }
+  if (req.device) deviceSeen_(req, now);
 
   const pushed = ['shipments', 'expected', 'items', 'movements', 'customers', 'users', 'requests', 'groups', 'products']
     .some(function (k) { return (req[k] || []).length; });
   if (pushed) bump_();
 
-  if (handEdited || (req.items || []).length || (req.products || []).length || (req.groups || []).length) stockSheet_();
+  if (handEdited || (req.items || []).length || (req.movements || []).length || (req.products || []).length || (req.groups || []).length) stockSheet_();
   if ((req.movements || []).length) { outSheet_(); cutsSheet_(); }
   const movementsSince = req.movementsSince === undefined ? since : Number(req.movementsSince) || 0;
 
@@ -217,7 +208,8 @@ function sync_(req) {
     now: now,
     sheetUrl: SpreadsheetApp.getActive().getUrl(),
     devices: readAll_('Devices').filter(function (r) { return String(r[0]).trim(); }).map(function (r) {
-      return { device: String(r[0]), user: String(r[1] || ''), appVersion: String(r[2] || ''), at: Number(r[4]) || 0 };
+      return { device: String(r[0]), user: String(r[1] || ''), appVersion: String(r[2] || ''), at: Number(r[4]) || 0,
+               shared: now - (Number(r[6]) || 0) < SHARED_LETTER_MS };
     }),
     lastBackup: Number(PropertiesService.getScriptProperties().getProperty('ZINAX_LAST_BACKUP') || 0),
     shipments: changed_('Shipments', since).map(function (r) {
@@ -267,6 +259,225 @@ function sync_(req) {
   };
 }
 
+// ---------- amounts from the log ----------
+
+const TAKES = ['OUT', 'CUT', 'WASTE', 'DAMAGE', 'SPLIT'];
+const HAND_EDIT = 'Edited in sheet';
+const MORE_TAKEN = 'More was taken than was left';
+
+/**
+ * Takes the packages and movements a phone sends. What is left on a package already in the sheet comes only from
+ * the log: each new movement is added to or taken off the sheet's own amount, once. The amount the phone holds is
+ * never copied, because a phone that was offline does not know what the others took meanwhile. Its place, its
+ * reservation and its code follow the latest move, reservation or correction in the log. A package the sheet does
+ * not have yet is taken as the phone sends it.
+ *
+ * Items is written before Movements, and Applied names the movements counted in it. If the script stops between
+ * the two, the phone sends the same movements again and they are logged without being counted twice.
+ */
+function applyItems_(req, now, shipmentNames) {
+  const sent = req.items || [];
+  const allMoves = req.movements || [];
+  if (!sent.length && !allMoves.length) return;
+  const C = function (name) { return SHEETS.Items.indexOf(name); };
+  const LEFT = C('Remaining'), STATUS = C('Status'), APPLIED = C('Applied');
+  const log = readAll_('Movements');
+  const logged = {};
+  log.forEach(function (r) { logged[String(r[0])] = true; });
+  const taken = {};
+  const moves = allMoves.filter(function (m) {
+    const id = String(m.id);
+    if (logged[id] || taken[id]) return false;
+    return taken[id] = true;
+  }).sort(function (a, b) { return (Number(a.at) || 0) - (Number(b.at) || 0); });
+  const movesOf = {};
+  moves.forEach(function (m) { (movesOf[String(m.itemId)] = movesOf[String(m.itemId)] || []).push(m); });
+  const sentOf = {};
+  sent.forEach(function (i) { sentOf[String(i.id)] = i; });
+  const touched = Object.keys(sentOf).concat(Object.keys(movesOf).filter(function (id) { return !sentOf[id]; }));
+
+  const data = readAll_('Items');
+  const index = {};
+  data.forEach(function (r, n) { index[String(r[0])] = n; });
+  const known = historyOf_(log, touched, moves);
+  const corrections = [];
+  const changed = [];
+
+  touched.forEach(function (id) {
+    const i = sentOf[id];
+    const mine = movesOf[id] || [];
+    const n = index[id];
+    const again = n !== undefined && data[n][STATUS] === 'VOID' && i && mine.some(function (m) { return m.type === 'IN'; });
+    if (n === undefined || again) {
+      // New to the sheet, or a deleted carton received again: the phone that labelled it knows it best.
+      if (!i) return;
+      const row = [i.id, i.category, i.code, i.size, i.qty, i.remaining, i.unit, i.status, shipmentNames[i.shipmentId] || '',
+        i.pallet || '', blank_(i.netKg), blank_(i.grossKg), date_(i.receivedAt), i.location || '', i.device,
+        again ? Math.max(Number(i.updatedAt) || 0, (Number(data[n][C('UpdatedAt')]) || 0) + 1) : i.updatedAt,
+        now, i.shipmentId || '', i.reservedFor || '', '', applied_('', mine)];
+      if (again) data[n] = withCheck_(row);
+      else { index[id] = data.length; data.push(withCheck_(row)); }
+      changed.push(index[id]);
+      return;
+    }
+    const r = data[n];
+    const past = known[id];
+    const counted = String(r[APPLIED] || '').split(' ');
+    const fresh = mine.filter(function (m) { return counted.indexOf(shortId_(m.id)) < 0; });
+    const qty = Number(r[C('Qty')]) || 0;
+    let left = Number(r[LEFT]) || 0;
+    let over = 0;
+    let amount = false;
+    fresh.forEach(function (m) {
+      const at = Number(m.at) || 0;
+      // Deleted and received again before the phone synced.
+      if (r[STATUS] === 'VOID' && m.type === 'IN' && i) { r[STATUS] = 'IN_STOCK'; r[C('Location')] = i.location || ''; left = Number(m.qty) || 0; amount = true; }
+      if (r[STATUS] === 'VOID') return;
+      // Someone typed the amount in the sheet after this happened: what they saw on the roll stands.
+      if (at < past.typedAt) return;
+      if (m.type === 'VOID') {
+        // Not when another phone has shipped it meanwhile: it was a real package.
+        if (left > 0) { r[STATUS] = 'VOID'; left = 0; amount = true; }
+        return;
+      }
+      const change = change_(m, qty, known);
+      if (!change) return;
+      amount = true;
+      left += change;
+      if (left > qty && change > 0) left = qty;
+      if (left < 1e-6) { if (left < -1e-6) over -= left; left = 0; }
+      if (m.type !== 'OUT' && m.type !== 'CUT') return;
+      if (nameKey_(r[C('ReservedFor')]) === nameKey_(m.customer)) r[C('ReservedFor')] = '';
+    });
+    if (amount) {
+      r[LEFT] = Math.round(left * 1e6) / 1e6;
+      if (r[STATUS] !== 'VOID') r[STATUS] = r[LEFT] > 0 ? 'IN_STOCK' : 'SHIPPED';
+    }
+    if (i) {
+      const latest = function (kind, before) { return fresh.some(function (m) { return kind(m) && (Number(m.at) || 0) >= before; }); };
+      if (latest(movesPlace_, past.placeAt)) r[C('Location')] = i.location || '';
+      if (latest(function (m) { return m.type === 'RESERVE'; }, past.reserveAt)) r[C('ReservedFor')] = i.reservedFor || '';
+      if (latest(function (m) { return m.type === 'EDIT'; }, past.editAt)) {
+        ['Category', 'Code', 'Size', 'Unit'].forEach(function (f) { r[C(f)] = i[f.toLowerCase()]; });
+      }
+    }
+    if (r[STATUS] !== 'IN_STOCK') r[C('ReservedFor')] = '';
+    // Two phones took more than there was: the difference goes in the log, so it can be seen in the label's history.
+    if (over > 1e-6) corrections.push(sheetMove_(r, 'ADJUST', Math.round(over * 1e6) / 1e6, MORE_TAKEN, now));
+    r[APPLIED] = applied_(r[APPLIED], fresh);
+    // Never older than any phone's copy, so every phone takes the corrected row.
+    r[C('UpdatedAt')] = Math.max((Number(r[C('UpdatedAt')]) || 0) + (i ? 0 : 1), i ? Number(i.updatedAt) || 0 : 0);
+    r[C('ServerAt')] = now;
+    withCheck_(r);
+    changed.push(n);
+  });
+  writeRows_(sheet_('Items'), data, changed, SHEETS.Items.length);
+  SpreadsheetApp.flush();
+  addMoves_(moves.map(function (m) {
+    return [m.id, m.itemId, m.type, m.qty, m.unit, m.code, m.size, m.reference || '', date_(m.at), m.device, now, m.user || '',
+            m.customer || '', m.invoice || ''];
+  }).concat(corrections));
+}
+
+/** How much movement [m] adds to (or takes off) the package it names, which holds [qty] when full. */
+function change_(m, qty, known) {
+  const q = Number(m.qty) || 0;
+  if (TAKES.indexOf(m.type) >= 0) return -q;
+  // On a package the sheet already has, a return is always the whole package coming back on its own label.
+  if (m.type === 'RETURN') return q;
+  if (m.type !== 'UNDO') return 0;
+  const was = known.undone[String(m.reference)];
+  if (!was || was.by !== String(m.id)) return 0;
+  // A cut, or part of a roll shipped out, came back as a new roll with its own label.
+  return was.type === 'CUT' || (was.type === 'OUT' && was.qty < qty - 1e-6) ? 0 : q;
+}
+
+/** What the log says about packages [ids], and, for each movement undone by [moves], what it was and which UNDO came first. */
+function historyOf_(log, ids, moves) {
+  const known = { undone: {} };
+  ids.forEach(function (id) { known[id] = { typedAt: 0, placeAt: 0, reserveAt: 0, editAt: 0 }; });
+  const wanted = {};
+  moves.forEach(function (m) { if (m.type === 'UNDO') wanted[String(m.reference)] = {}; });
+  const first = function (ref, id) { if (wanted[ref] && !wanted[ref].by) wanted[ref].by = id; };
+  const is = function (id, type, qty) { if (wanted[id]) { wanted[id].type = type; wanted[id].qty = Number(qty) || 0; } };
+  log.forEach(function (r) {
+    is(String(r[0]), r[2], r[3]);
+    if (r[2] === 'UNDO') first(String(r[7]), String(r[0]));
+    const k = known[String(r[1])];
+    if (!k) return;
+    const at = ms_(r[8]);
+    const note = String(r[7]);
+    const sheet = r[9] === 'SHEET';
+    const names = function (fields) { return !sheet || new RegExp('(^|, )(' + fields + ') ').test(note); };
+    if (r[2] === 'ADJUST' && note === HAND_EDIT) k.typedAt = Math.max(k.typedAt, at);
+    if (movesPlace_({ type: r[2] }) || (sheet && r[2] === 'EDIT' && names('Location'))) k.placeAt = Math.max(k.placeAt, at);
+    if (r[2] === 'RESERVE' || (sheet && r[2] === 'EDIT' && names('ReservedFor'))) k.reserveAt = Math.max(k.reserveAt, at);
+    if (r[2] === 'EDIT' && names('Category|Code|Size|Unit')) k.editAt = Math.max(k.editAt, at);
+  });
+  moves.forEach(function (m) {
+    is(String(m.id), m.type, m.qty);
+    if (m.type === 'UNDO') first(String(m.reference), String(m.id));
+  });
+  known.undone = wanted;
+  return known;
+}
+
+function movesPlace_(m) { return m.type === 'MOVE' || m.type === 'RETURN'; }
+function shortId_(id) { return String(id).slice(0, 8); }
+function nameKey_(v) { return String(v || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+
+/** The Applied cell after [moves]: the latest 20 are enough, a phone resends only what it has just sent. */
+function applied_(before, moves) {
+  return String(before || '').split(' ').filter(String).concat(moves.map(function (m) { return shortId_(m.id); })).slice(-20).join(' ');
+}
+
+/**
+ * Before an admin answers a request, their phone asks for it here. One phone gets it for five minutes, so two
+ * admins on two phones cannot both carry it out.
+ */
+function claim_(req) {
+  const id = String(req.id || '');
+  const row = readAll_('Requests').filter(function (r) { return String(r[0]) === id; })[0];
+  if (row && row[8] && row[8] !== 'PENDING') return { ok: true, granted: false, status: String(row[8]), decidedBy: String(row[9] || '') };
+  const cache = CacheService.getScriptCache();
+  const holder = cache.get('claim_' + id);
+  const phone = String(req.phone || req.device || '');
+  if (holder && holder !== phone) return { ok: true, granted: false, status: 'PENDING' };
+  cache.put('claim_' + id, phone, 300);
+  return { ok: true, granted: true, status: 'PENDING' };
+}
+
+// How long a letter used by two phones stays reported after they were last seen using it in turn.
+const SHARED_LETTER_MS = 3 * 24 * 3600 * 1000;
+
+/**
+ * Notes that a phone synced. A letter that two phones use in turn makes the same label IDs twice, so it is
+ * reported; a phone that took the letter over from one no longer used is not.
+ */
+function deviceSeen_(req, now) {
+  const phone = String(req.phone || '');
+  const rows = readAll_('Devices');
+  const changed = [];
+  let mine = -1;
+  rows.forEach(function (r, n) {
+    if (String(r[0]) === String(req.device)) { mine = n; return; }
+    const phones = String(r[5] || '').split(' ').filter(String);
+    if (!phone || phones.indexOf(phone) < 0) return;
+    // This phone had another letter before; that one is free of it now.
+    r[5] = phones.filter(function (p) { return p !== phone; }).join(' ');
+    r[6] = '';
+    changed.push(n);
+  });
+  if (mine < 0) { mine = rows.length; rows.push([String(req.device), '', '', '', 0, '', '']); }
+  const old = rows[mine];
+  const phones = String(old[5] || '').split(' ').filter(String);
+  const shared = phone && phones.indexOf(phone) > 0 ? now : old[6];
+  rows[mine] = [String(req.device), req.user || '', req.appVersion || '', date_(now), now,
+    (phone ? [phone] : []).concat(phones.filter(function (p) { return p !== phone; })).slice(0, 4).join(' '), shared];
+  changed.push(mine);
+  writeRows_(sheet_('Devices'), rows, changed, SHEETS.Devices.length);
+}
+
 // ---------- hand edits in the sheet ----------
 
 /**
@@ -281,6 +492,14 @@ function onEdit(e) {
   if (sh.getName() === 'Groups') return catalogEdited_(e, 'Groups');
   if (sh.getName() === 'Products') return catalogEdited_(e, 'Products');
   if (sh.getName() !== 'Items') return;
+  // Not while a phone is syncing, or the two would overwrite each other. If the wait is too long, the next sync
+  // finds the edit by its Check.
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return;
+  try { itemsTyped_(e, sh); } finally { lock.releaseLock(); }
+}
+
+function itemsTyped_(e, sh) {
   const first = Math.max(2, e.range.getRow());
   const last = e.range.getLastRow();
   if (last < first) return;
@@ -299,7 +518,7 @@ function onEdit(e) {
     } else if (e.range.getNumColumns() === 1 && e.range.getColumn() === C('Remaining') + 1 && rows.length === 1) {
       // A row from before the Check column: the old value of the one edited cell says how much changed.
       const delta = (Number(e.value) || 0) - (Number(e.oldValue) || 0);
-      if (delta !== 0) moves.push(sheetMove_(r, 'ADJUST', delta, 'Edited in sheet', now));
+      if (delta !== 0) moves.push(sheetMove_(r, 'ADJUST', delta, HAND_EDIT, now));
     }
   });
   sh.getRange(first, 1, rows.length, cols.length).setValues(rows);
@@ -365,7 +584,7 @@ function editMoves_(before, r, now) {
   const amountChanged = old[remainingAt] !== cur[remainingAt];
   if (amountChanged) {
     const delta = (Number(cur[remainingAt]) || 0) - (Number(old[remainingAt]) || 0);
-    if (delta !== 0) moves.push(sheetMove_(r, 'ADJUST', delta, 'Edited in sheet', now));
+    if (delta !== 0) moves.push(sheetMove_(r, 'ADJUST', delta, HAND_EDIT, now));
   }
   ITEM_FIELDS.forEach(function (n, k) {
     if (k === remainingAt || (k === statusAt && amountChanged)) return;
@@ -399,21 +618,21 @@ function itemsEdited_() {
   const ids = groupIds_();
   const now = Date.now();
   const moves = [];
-  let write = false;
+  const changed = [];
   let stamped = false;
-  data.forEach(function (r) {
+  data.forEach(function (r, n) {
     if (!String(r[0]).trim()) return;
     const before = String(r[at] || '');
     const cat = String(r[1]).trim();
     const groupTyped = cat && ids[cat.toLowerCase()] && ids[cat.toLowerCase()] !== cat;
     if (before && before === itemCheck_(r) && !groupTyped) return;
-    write = true;
+    changed.push(n);
     if (!before) { r[at] = itemCheck_(r); return; }
     stampItem_(r, ids, now);
     editMoves_(before, r, now).forEach(function (m) { moves.push(m); });
     stamped = true;
   });
-  if (write) sh.getRange(2, 1, data.length, SHEETS.Items.length).setValues(data);
+  writeRows_(sh, data, changed, SHEETS.Items.length);
   addMoves_(moves);
   if (stamped) bump_();
   return stamped;
@@ -570,21 +789,39 @@ function upsert_(name, objects, toRow, updatedIdx, keep, carry) {
   const data = readAll_(name);
   const index = {};
   data.forEach(function (r, i) { index[String(r[0])] = i; });
-  let changed = false;
+  const changed = [];
   objects.forEach(function (o) {
     const row = toRow(o);
     const i = index[String(row[0])];
     if (i === undefined) {
       index[String(row[0])] = data.length;
+      changed.push(data.length);
       data.push(row);
-      changed = true;
     } else if (Number(data[i][updatedIdx]) <= Number(row[updatedIdx]) && !(keep && keep(data[i], row))) {
       (carry || []).forEach(function (c) { row[c] = data[i][c]; });
       data[i] = row;
-      changed = true;
+      changed.push(i);
     }
   });
-  if (changed) { room_(sh, data.length + 1); sh.getRange(2, 1, data.length, width).setValues(data); }
+  writeRows_(sh, data, changed, width);
+}
+
+/**
+ * Writes rows [changed] (positions in [data], which starts at row 2) and leaves the others alone, so something
+ * typed in another row at the same moment is kept. Many scattered rows go in one write, which is much faster.
+ */
+function writeRows_(sh, data, changed, width) {
+  if (!changed.length) return;
+  room_(sh, data.length + 1);
+  const at = changed.slice().sort(function (a, b) { return a - b; }).filter(function (n, k, all) { return !k || n !== all[k - 1]; });
+  const runs = [];
+  at.forEach(function (n) {
+    const run = runs[runs.length - 1];
+    if (run && run[1] === n - 1) run[1] = n; else runs.push([n, n]);
+  });
+  (runs.length > 80 ? [[at[0], at[at.length - 1]]] : runs).forEach(function (run) {
+    sh.getRange(run[0] + 2, 1, run[1] - run[0] + 1, width).setValues(data.slice(run[0], run[1] + 1));
+  });
 }
 
 function appendNew_(name, objects, toRow) {

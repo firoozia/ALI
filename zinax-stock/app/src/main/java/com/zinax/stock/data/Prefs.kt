@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** App settings. [changes] ticks on every write so screens can refresh. */
-class Prefs(context: Context) {
+class Prefs(private val context: Context) {
     private val sp = context.getSharedPreferences("zinax", Context.MODE_PRIVATE)
     private val _changes = MutableStateFlow(0)
     val changes: StateFlow<Int> = _changes
@@ -185,6 +185,16 @@ class Prefs(context: Context) {
     var updateUrl: String
         get() = sp.getString("updateUrl", "") ?: ""
         set(v) = edit { putString("updateUrl", v) }
+
+    /**
+     * Names this phone to the sheet, so two phones using one letter are noticed. Made from Android's ID of the phone
+     * for this app: the same after reinstalling, different on a phone the settings were copied to.
+     */
+    val phoneId: String by lazy {
+        val raw = android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ANDROID_ID).orEmpty()
+        if (raw.isEmpty()) "" else "p" + java.security.MessageDigest.getInstance("SHA-256").digest("zinax|$raw".toByteArray())
+            .take(6).joinToString("") { "%02x".format(it) }
+    }
 
     /** Installed app version, set at start; sent with each sync so the sheet shows what each phone runs. */
     var appVersion: String = ""

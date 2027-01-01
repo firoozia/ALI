@@ -81,7 +81,7 @@ Manual ⇒ دستی
 {} of {} ⇒ {1} از {2}
 Delete {} ⇒ حذف {}
 Receive by scan ⇒ ورود با اسکن
-No supplier-labelled list yet. Import the carton labels file with Import list first, then wait for it to sync to the other phones. ⇒ هنوز لیستی با لیبل تأمین‌کننده نیست. ابتدا فایل لیبل کارتن‌ها را با Import list وارد کنید و منتظر همگام‌سازی با گوشی‌های دیگر بمانید.
+No supplier-labelled list yet. Import the carton labels file with Receive → Import a packing list first, then wait for it to sync to the other phones. ⇒ هنوز لیستی با لیبل تأمین‌کننده نیست. ابتدا فایل لیبل کارتن‌ها را از «ورود کالا ← وارد کردن پکینگ لیست» وارد کنید و منتظر همگام‌سازی با گوشی‌های دیگر بمانید.
 {} of {} cartons received ⇒ {1} از {2} کارتن دریافت شد
 Scan cartons ⇒ اسکن کارتن‌ها
 Not in any imported list. Check the list was imported and synced. ⇒ در هیچ لیست واردشده‌ای نیست. بررسی کنید لیست وارد و همگام شده باشد.
@@ -309,5 +309,13 @@ Not a Zinax label ⇒ لیبل زیناکس نیست
 Point at one label after another ⇒ لیبل‌ها را یکی پس از دیگری جلوی دوربین بگیرید
 Allow the camera so the app can scan labels. ⇒ دسترسی دوربین را بدهید تا برنامه لیبل‌ها را اسکن کند.
 Allow camera ⇒ اجازه‌ی دوربین
+Answering a request needs internet, so two admins do not do it twice. Try again when this phone can sync. ⇒ پاسخ به درخواست اینترنت لازم دارد تا دو مدیر یک کار را دو بار انجام ندهند. وقتی این گوشی توانست همگام شود دوباره امتحان کنید.
+Another admin is answering this request now ⇒ مدیر دیگری همین حالا در حال پاسخ به این درخواست است
+Checking with the sheet… ⇒ در حال بررسی با شیت…
+The customer already returned some of this. Take the rest back with Return. ⇒ مشتری قبلاً بخشی از این را برگردانده است. بقیه را با Return پس بگیرید.
+Two phones use letter {} ⇒ دو گوشی حرف {} را دارند
+Two phones can print the same label ID. Ask an admin to change the letter of one of them. ⇒ دو گوشی ممکن است شناسه‌ی لیبل یکسان چاپ کنند. از مدیر بخواهید حرف یکی از آن‌ها را عوض کند.
+Two phones use letter {} and can print the same label ID. On one of them choose a letter that is not in this list. ⇒ دو گوشی حرف {} را دارند و ممکن است شناسه‌ی لیبل یکسان چاپ کنند. روی یکی از آن‌ها حرفی انتخاب کنید که در این فهرست نیست.
+More was taken than was left ⇒ بیشتر از باقی‌مانده برداشته شده
 """
 }

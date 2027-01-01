@@ -263,6 +263,7 @@ class Repository(
             val m = dao.movement(movementId) ?: error("Ship-out not found")
             check(m.type in TAKEN_OUT) { "Only ship-outs, cuts, waste and damage reports can be undone" }
             check(movementId !in dao.undoneIdsNow()) { "This was already undone" }
+            checkNotReturned(m)
             val item = dao.item(m.itemId) ?: error("Label ${m.itemId} not found")
             check(item.status != ItemStatus.VOID) { "${item.id} was deleted" }
             val t = now()
@@ -391,10 +392,7 @@ class Repository(
                 check(m.type == MovementType.OUT || m.type == MovementType.CUT) { "Only ship-outs and cuts can be returned" }
                 check(movementId !in dao.undoneIdsNow()) { "This was undone already" }
                 val item = dao.item(m.itemId) ?: error("Label ${m.itemId} not found")
-                // Everything this customer took from the package, less what already came back.
-                val undone = dao.undoneIdsNow().toSet()
-                val taken = dao.takenBy(item.id, m.customer).filter { it.id !in undone }.sumOf { it.qty }
-                val open = (taken - dao.returnedQty(item.id, m.customer)).coerceAtLeast(0.0)
+                val open = stillOut(m)
                 require(qty <= minOf(m.qty, open) + 1e-6) { "Only ${Format.qtyUnit(minOf(m.qty, open), m.unit)} of this can still come back" }
                 val t = now()
                 val whole = m.type == MovementType.OUT && item.status == ItemStatus.SHIPPED && m.qty >= item.qty - 1e-6 && qty >= item.qty - 1e-6
@@ -425,6 +423,19 @@ class Repository(
         }
         onChange()
         return result
+    }
+
+    /** What the customer of [m] took from that package and has not brought back. */
+    private suspend fun stillOut(m: Movement): Double {
+        val undone = dao.undoneIdsNow().toSet()
+        val taken = dao.takenBy(m.itemId, m.customer).filter { it.id !in undone }.sumOf { it.qty }
+        return (taken - dao.returnedQty(m.itemId, m.customer)).coerceAtLeast(0.0)
+    }
+
+    /** Material that came back as a customer return is in stock already; undoing its ship-out would add it again. */
+    private suspend fun checkNotReturned(m: Movement) {
+        if (m.type != MovementType.OUT && m.type != MovementType.CUT) return
+        check(m.qty <= stillOut(m) + 1e-6) { "The customer already returned some of this. Take the rest back with Return." }
     }
 
     private val TAKEN_OUT = setOf(MovementType.OUT, MovementType.CUT, MovementType.WASTE, MovementType.DAMAGE)
@@ -803,6 +814,7 @@ class Repository(
         val m = dao.movement(movementId) ?: error("Not found")
         check(m.type in TAKEN_OUT) { "Only ship-outs, cuts, waste and damage reports can be undone" }
         check(movementId !in dao.undoneIdsNow()) { "This was already undone" }
+        checkNotReturned(m)
         checkNotWaiting(listOf(movementId))
         val noun = when (m.type) { MovementType.CUT -> "cut"; MovementType.WASTE -> "write-off"; MovementType.DAMAGE -> "damage report"; else -> "ship-out" }
         val to = if (m.type != MovementType.WASTE && m.type != MovementType.DAMAGE && m.reference.isNotBlank()) " to ${m.reference}" else ""
@@ -851,8 +863,11 @@ class Repository(
         return newRequest(RequestKind.EDIT, items.joinToString(",") { it.id }, summary, reason, edit.toJson())
     }
 
-    /** Carries out the request as [admin] and marks it approved. Throws, leaving it waiting, if it cannot be done. */
-    suspend fun approveRequest(id: String, admin: String): Item? {
+    /**
+     * Carries out the request as [admin] and marks it approved, both or neither, even if the app is closed halfway.
+     * Throws, leaving it waiting, if it cannot be done.
+     */
+    suspend fun approveRequest(id: String, admin: String): Item? = db.withTransaction {
         val r = dao.request(id) ?: error("Request not found")
         check(r.status == RequestStatus.PENDING) { "Already ${r.status.lowercase()} by ${r.decidedBy}" }
         var made: Item? = null
@@ -876,7 +891,7 @@ class Repository(
             else -> error("Unknown request")
         }
         decide(r, RequestStatus.APPROVED, admin, "")
-        return made
+        made
     }
 
     suspend fun rejectRequest(id: String, admin: String, note: String) {

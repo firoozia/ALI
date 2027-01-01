@@ -585,6 +585,10 @@ private fun SheetPage(snackbar: SnackbarHostState) {
                 style = MaterialTheme.typography.bodySmall,
                 color = if (old) LocalStatus.current.warn else MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (d.shared) Text(
+                "Two phones use letter ${d.device} and can print the same label ID. On one of them choose a letter that is not in this list.",
+                style = MaterialTheme.typography.bodySmall, color = LocalStatus.current.bad,
+            )
         }
     }
     OutlinedTextField(

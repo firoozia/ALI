@@ -28,11 +28,14 @@ import java.net.URL
 /**
  * Two-way sync with the Google Apps Script web app bound to the stock sheet.
  * Push: every row changed on this phone. Pull: every row the sheet changed since the last sync.
- * The newer updatedAt wins on both sides.
+ * The newer updatedAt wins on both sides, except for what is left on a package: the sheet works that out from the
+ * movements of every phone and sends the package back.
  */
 class SheetsSync(
     private val db: AppDatabase,
     private val prefs: Prefs,
+    /** Sends a body to the web app and returns its answer; the tests put their own sheet here. */
+    private val transport: (suspend (url: String, body: String) -> String)? = null,
     /** Runs after each successful sync: notifications, and checking the signed-in user. */
     private val afterSync: suspend () -> Unit = {},
 ) {
@@ -42,22 +45,24 @@ class SheetsSync(
     suspend fun sync(): String = lock.withLock {
         if (!prefs.syncConfigured) return "Add the web app URL and token in Settings to sync."
         try {
+            // Taken before reading, so a change made meanwhile stays marked as not sent.
+            val pushedAt = System.currentTimeMillis()
             val shipments = dao.dirtyShipments()
             val expected = dao.dirtyExpected()
-            val items = dao.dirtyItems()
-            val movements = dao.dirtyMovements()
+            // Together: a package without the cut just made on it, or the other way round, would be counted wrong.
+            val (items, movements) = db.withTransaction { dao.dirtyItems() to dao.dirtyMovements() }
             val customers = dao.dirtyCustomers()
             val users = dao.dirtyUsers()
             val requests = dao.dirtyRequests()
             val groups = dao.dirtyGroups()
             val products = dao.dirtyProducts()
             val counts = dao.dirtyCounts()
-            val pushedAt = System.currentTimeMillis()
 
             val body = JSONObject()
                 .put("action", "sync")
                 .put("token", prefs.token)
                 .put("device", prefs.deviceCode)
+                .put("phone", prefs.phoneId)
                 .put("user", prefs.userName)
                 .put("appVersion", prefs.appVersion)
                 .put("since", prefs.lastServerSync)
@@ -125,6 +130,34 @@ class SheetsSync(
         if (!res.optBoolean("ok")) return
         val rev = res.optString("rev")
         if (rev.isEmpty() || rev != prefs.lastRev || dao.dirtyRequests().isNotEmpty()) sync()
+    }
+
+    /**
+     * Before an admin approves or rejects request [id]: brings in the latest changes, so an answer given on another
+     * phone is known here, and holds the request for this phone for a few minutes. Throws when that is not possible.
+     */
+    suspend fun beforeDecision(id: String) {
+        if (!prefs.syncConfigured) return
+        try {
+            sync()
+        } catch (e: Exception) {
+            throw IOException("Answering a request needs internet, so two admins do not do it twice. Try again when this phone can sync.", e)
+        }
+        val res = JSONObject(
+            post(
+                prefs.webAppUrl,
+                JSONObject().put("action", "claim").put("token", prefs.token).put("id", id)
+                    .put("phone", prefs.phoneId).put("device", prefs.deviceCode).toString(),
+            )
+        )
+        // An older script does not know "claim"; the sync above still shows an answer given before.
+        if (!res.optBoolean("ok")) {
+            if (res.optString("error") == "Unknown action") return
+            throw IOException(res.optString("error"))
+        }
+        if (res.optBoolean("granted", true)) return
+        val by = res.optString("decidedBy")
+        throw IOException(if (by.isEmpty()) "Another admin is answering this request now" else "Already ${res.optString("status").lowercase()} by $by")
     }
 
     /** Checks the admin code shown in the Apps Script log. Throws with the reason when it is wrong. */
@@ -348,7 +381,7 @@ class SheetsSync(
     // ---------- HTTP ----------
 
     /** Apps Script answers a POST with a redirect to the result, which must be fetched with GET. */
-    private suspend fun post(url: String, body: String): String = withContext(Dispatchers.IO) {
+    private suspend fun post(url: String, body: String): String = transport?.invoke(url, body) ?: withContext(Dispatchers.IO) {
         var conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true

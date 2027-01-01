@@ -92,7 +92,7 @@ fun ReceiveScanScreen(onBack: () -> Unit) {
         FormBody(padding) {
             if (withLabels.isEmpty()) {
                 Notice(
-                    "No supplier-labelled list yet. Import the carton labels file with Import list first, then wait for it to sync to the other phones.",
+                    "No supplier-labelled list yet. Import the carton labels file with Receive → Import a packing list first, then wait for it to sync to the other phones.",
                     status.warn, status.warnSoft,
                 )
                 return@FormBody

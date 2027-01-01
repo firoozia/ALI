@@ -10,9 +10,9 @@ function makeSheet(name){ return { name, getName(){ return name; }, cells: [], f
   setFrozenRows(){}, clearContents(){ this.cells=[]; } }; }
 const sheets={};
 const ss={ getSheetByName:n=>sheets[n]||null, insertSheet:(n)=>sheets[n]=makeSheet(n), getUrl:()=>'https://docs.google.com/spreadsheets/d/x', getSpreadsheetTimeZone:()=>'Asia/Tehran', getId:()=>'x', getName:()=>'Zinax' };
-const props={ZINAX_TOKEN:'tok'};
-const ctx={ SpreadsheetApp:{getActive:()=>ss}, ScriptApp:{WeekDay:{FRIDAY:'FRIDAY'}}, PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k], setProperty:(k,v)=>props[k]=v})},
-  LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})}, Utilities:{formatDate:()=> '2025-10-09 17:00', getUuid:()=> 'u'},
+const props={ZINAX_TOKEN:'tok'}, cache={};
+const ctx={ SpreadsheetApp:{getActive:()=>ss, flush(){}}, CacheService:{getScriptCache:()=>({get:k=>cache[k]||null, put:(k,v)=>{cache[k]=v;}})}, ScriptApp:{WeekDay:{FRIDAY:'FRIDAY'}}, PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k], setProperty:(k,v)=>props[k]=v})},
+  LockService:{getScriptLock:()=>({waitLock(){},tryLock:()=>true,releaseLock(){}})}, Utilities:{formatDate:()=> '2025-10-09 17:00', getUuid:()=> 'u'},
   ContentService:{MimeType:{JSON:'json'}, createTextOutput:t=>({t, setMimeType(){return this;}})}, Logger:{log(){}}, Date, JSON, Number, String, isNaN, Object, Math };
 vm.createContext(ctx); vm.runInContext(fs.readFileSync(process.argv[2],'utf8'), ctx);
 const post=b=>JSON.parse(ctx.doPost({postData:{contents:JSON.stringify(b)}}).t);
@@ -23,12 +23,12 @@ assert.ok(r.ok, JSON.stringify(r)); assert.equal(r.items.length,2); assert.equal
 assert.equal(sheets.Expected.cells[1][14],'ZX-261017-KO0001'); assert.equal(r.expected[0].labelId,'ZX-261017-KO0001');
 assert.equal(sheets.Items.cells[1][8],'CN-1');
 // stale update ignored, newer applied; movement dedupe
-r=post({token:'tok',action:'sync',since:r.now,items:[{...item,remaining:50,updatedAt:500},{...item,id:'ZX-251009-A0002',remaining:0,status:'SHIPPED',updatedAt:2000}],movements:[{id:'m1',itemId:item.id,type:'IN',qty:120,at:1000,device:'A',code:'101',size:'x',unit:'m'}]});
-assert.equal(sheets.Items.cells[1][5],120); assert.equal(sheets.Items.cells[2][7],'SHIPPED'); assert.equal(sheets.Movements.cells.length,2);
+r=post({token:'tok',action:'sync',since:r.now,items:[{...item,remaining:50,updatedAt:500},{...item,id:'ZX-251009-A0002',remaining:0,status:'SHIPPED',updatedAt:2000}],movements:[{id:'mo2',itemId:'ZX-251009-A0002',type:'SPLIT',qty:120,at:2000,device:'A',code:'101',size:'x',unit:'m'},{id:'m1',itemId:item.id,type:'IN',qty:120,at:1000,device:'A',code:'101',size:'x',unit:'m'}]});
+assert.equal(sheets.Items.cells[1][5],120); assert.equal(sheets.Items.cells[2][7],'SHIPPED'); assert.equal(sheets.Movements.cells.length,3);
 assert.deepEqual(sheets.Stock.cells[1].slice(0,7),['PVC','101','0.30*1400','m',1,120,'No location: 1']);
 assert.deepEqual(sheets['By location'].cells[1].slice(0,7),['No location','PVC','101','0.30*1400','m',1,120]);
 // locations: put the remaining item in Warehouse 1 from the phone
-r=post({token:'tok',action:'sync',since:0,items:[{...item,id:'ZX-251009-A0001',location:'Warehouse 1',updatedAt:3000}]});
+r=post({token:'tok',action:'sync',since:0,items:[{...item,id:'ZX-251009-A0001',location:'Warehouse 1',updatedAt:3000}],movements:[{id:'mv1',itemId:'ZX-251009-A0001',type:'MOVE',qty:120,at:3000,device:'A',code:'101',size:'x',unit:'m'}]});
 assert.equal(sheets.Stock.cells[1][6],'Warehouse 1: 1'); assert.equal(sheets['By location'].cells[1][0],'Warehouse 1');
 // hand edit: set Remaining of A0001 (row 2) from 120 to 0
 const items=sheets.Items; const before=items.cells[1][15];
@@ -38,7 +38,7 @@ ctx.Utilities.getUuid=()=>'adj1';
 while(Date.now()<=Math.max(...items.cells.slice(1).map(x=>Number(x[16])||0))){} // the edit is stamped after the last sync
 ctx.onEdit({range, value:'0', oldValue:'120'});
 assert.equal(items.cells[1][7],'SHIPPED'); assert.ok(items.cells[1][15]>before); assert.ok(items.cells[1][16]>0);
-assert.equal(sheets.Movements.cells[2][2],'ADJUST'); assert.equal(sheets.Movements.cells[2][3],-120);
+assert.equal(sheets.Movements.cells[4][2],'ADJUST'); assert.equal(sheets.Movements.cells[4][3],-120);
 assert.equal(sheets.Stock.cells.length,1); // nothing left in stock
 r=post({token:'tok',action:'sync',since:items.cells[1][16]-1});
 assert.equal(r.items.length,1); assert.equal(r.items[0].status,'SHIPPED'); assert.equal(r.items[0].remaining,0);
@@ -327,5 +327,139 @@ assert.equal(post({token:'tok',action:'sync',since:0}).lastBackup,1234);
   G.cells[at('G_TOOLS')][gcols.length]=''; G.cells[at('PVC')][gcols.length]='';
   ctx.refreshStock();
   assert.equal(st().filter(x=>x[1]==='SAW BLADE').length,2); assert.equal(st().filter(x=>x[1]==='888').length,1);
+}
+// ---------- amounts come from the log, not from a phone's copy ----------
+{
+  const I=sheets.Items, M=sheets.Movements, D=24*3600*1000, t0=Date.now()-30*D;
+  let uid=0; ctx.Utilities.getUuid=()=>'sheet-'+(++uid);
+  const roll=id=>I.cells.find(r=>r[0]===id), left=id=>roll(id)[5], sync=(b)=>{ const r=post({token:'tok',action:'sync',since:0,...b}); assert.ok(r.ok,JSON.stringify(r)); return r; };
+  const base={...item,code:'L1',qty:120,remaining:120,location:'A',reservedFor:'',updatedAt:t0,receivedAt:t0};
+  const mk=(id,x={})=>sync({device:'A',items:[{...base,id,...x}],movements:[{id:'in-'+id,itemId:id,type:'IN',qty:(x.remaining??120),at:t0,device:'A',unit:'m',code:'L1',size:'x'}]});
+  const mv=(id,itemId,type,qty,at,x={})=>({id,itemId,type,qty,at,device:'B',unit:'m',code:'L1',size:'x',...x});
+  const got=(r,id)=>r.items.find(x=>x.id===id);
+
+  // a phone offline for a week moves a roll the others have cut: the cuts stay, the place changes
+  mk('L-1');
+  sync({device:'B',items:[{...base,id:'L-1',remaining:80,updatedAt:t0+D}],movements:[mv('b-cut-1','L-1','CUT',40,t0+D,{customer:'Bahar'})]});
+  let r=sync({device:'C',items:[{...base,id:'L-1',remaining:120,location:'Shelf 9',updatedAt:t0+8*D}],movements:[mv('c-mov-1','L-1','MOVE',120,t0+8*D)]});
+  assert.equal(left('L-1'),80); assert.equal(roll('L-1')[13],'Shelf 9'); assert.equal(got(r,'L-1').remaining,80); assert.ok(got(r,'L-1').updatedAt>=t0+8*D);
+
+  // a finished roll does not come back in stock because of an old copy
+  sync({device:'B',items:[{...base,id:'L-1',remaining:0,status:'SHIPPED',updatedAt:t0+9*D}],movements:[mv('b-out-1','L-1','OUT',80,t0+9*D,{customer:'Bahar'})]});
+  sync({device:'C',items:[{...base,id:'L-1',remaining:120,reservedFor:'Ali',updatedAt:t0+10*D}],movements:[mv('c-res-1','L-1','RESERVE',120,t0+10*D)]});
+  assert.equal(left('L-1'),0); assert.equal(roll('L-1')[7],'SHIPPED'); assert.equal(roll('L-1')[18],'');
+
+  // two phones cut the same roll before syncing: both cuts count, whichever comes first, and sending again changes nothing
+  mk('L-2');
+  const fromB={device:'B',items:[{...base,id:'L-2',remaining:100,updatedAt:t0+5*D}],movements:[mv('b-cut-2','L-2','CUT',20,t0+5*D)]};
+  const fromC={device:'C',items:[{...base,id:'L-2',remaining:90,updatedAt:t0+4*D}],movements:[mv('c-cut-2','L-2','CUT',30,t0+4*D)]};
+  sync(fromB); r=sync(fromC); assert.equal(left('L-2'),70); assert.equal(got(r,'L-2').remaining,70); assert.equal(got(r,'L-2').updatedAt,t0+5*D);
+  sync(fromB); sync(fromC); assert.equal(left('L-2'),70);
+
+  // the script stops after writing Items and before Movements: the phone sends again, nothing is taken twice
+  mk('L-3');
+  const two={device:'B',items:[{...base,id:'L-3',remaining:110,updatedAt:t0+D},{...base,id:'L-3new',remaining:50,updatedAt:t0+D}],
+    movements:[mv('b-cut-3','L-3','CUT',10,t0+D),mv('b-in-3','L-3new','IN',120,t0+D),mv('b-cut-4','L-3new','CUT',70,t0+D+1)]};
+  ctx.SpreadsheetApp.flush=()=>{ throw new Error('stopped'); };
+  assert.equal(post({token:'tok',action:'sync',since:0,...two}).ok,false); assert.ok(!M.cells.some(x=>x[0]==='b-cut-3'));
+  ctx.SpreadsheetApp.flush=()=>{};
+  sync(two); assert.equal(left('L-3'),110); assert.equal(left('L-3new'),50); assert.equal(M.cells.filter(x=>x[0]==='b-cut-3').length,1);
+
+  // more taken than there was: nothing goes below zero and the log says so
+  mk('L-4',{remaining:50});
+  sync({device:'B',movements:[mv('b-cut-5','L-4','CUT',40,t0+D)],items:[{...base,id:'L-4',remaining:10,updatedAt:t0+D}]});
+  sync({device:'C',movements:[mv('c-cut-5','L-4','CUT',30,t0+D)],items:[{...base,id:'L-4',remaining:20,updatedAt:t0+D}]});
+  assert.equal(left('L-4'),0); assert.equal(roll('L-4')[7],'SHIPPED');
+  assert.ok(M.cells.some(x=>x[1]==='L-4'&&x[2]==='ADJUST'&&x[3]===20&&x[7]==='More was taken than was left'));
+
+  // undo: of a cut makes a new roll and leaves the old one; of waste goes back on the roll, once
+  mk('L-5');
+  sync({device:'B',items:[{...base,id:'L-5',remaining:0,status:'SHIPPED',updatedAt:t0+D}],movements:[mv('cut-5','L-5','CUT',100,t0+D),mv('waste-5','L-5','WASTE',20,t0+D+1)]});
+  sync({device:'C',items:[{...base,id:'L-5b',remaining:100,updatedAt:t0+2*D}],movements:[mv('undo-5a','L-5','UNDO',100,t0+2*D,{reference:'cut-5'})]});
+  assert.equal(left('L-5'),0); assert.equal(left('L-5b'),100);
+  sync({device:'C',items:[{...base,id:'L-5',remaining:20,updatedAt:t0+3*D}],movements:[mv('undo-5b','L-5','UNDO',20,t0+3*D,{reference:'waste-5'})]});
+  sync({device:'D',items:[{...base,id:'L-5',remaining:20,updatedAt:t0+3*D}],movements:[mv('undo-5c','L-5','UNDO',20,t0+3*D,{reference:'waste-5'})]});
+  assert.equal(left('L-5'),20); assert.equal(roll('L-5')[7],'IN_STOCK');
+
+  // a whole roll out, back from the customer on the same label to another place, then split at a joint
+  mk('L-6');
+  sync({device:'B',items:[{...base,id:'L-6',remaining:0,status:'SHIPPED',updatedAt:t0+D}],movements:[mv('out-6','L-6','OUT',120,t0+D,{customer:'Bahar'})]});
+  sync({device:'C',items:[{...base,id:'L-6',location:'Returns',updatedAt:t0+2*D}],movements:[mv('ret-6','L-6','RETURN',120,t0+2*D,{customer:'Bahar'})]});
+  assert.equal(left('L-6'),120); assert.equal(roll('L-6')[13],'Returns');
+  sync({device:'B',items:[{...base,id:'L-6',remaining:90,updatedAt:t0+3*D},{...base,id:'L-6p',remaining:30,updatedAt:t0+3*D}],movements:[mv('sp-6','L-6','SPLIT',30,t0+3*D),mv('spi-6','L-6p','SPLIT_IN',30,t0+3*D)]});
+  assert.equal(left('L-6'),90); assert.equal(left('L-6p'),30); assert.equal(roll('L-6')[13],'Returns');
+
+  // Remaining typed in the sheet: stands over what happened before it, and later cuts come off it
+  mk('L-7');
+  const n=I.cells.findIndex(x=>x[0]==='L-7'); I.cells[n][5]=60;
+  ctx.onEdit({range:{getSheet:()=>I,getRow:()=>n+1,getLastRow:()=>n+1,getNumColumns:()=>1,getColumn:()=>6},value:'60',oldValue:'120'});
+  sync({device:'B',items:[{...base,id:'L-7',remaining:110,updatedAt:t0+D}],movements:[mv('old-7','L-7','CUT',10,t0+D)]});
+  assert.equal(left('L-7'),60);
+  sync({device:'B',items:[{...base,id:'L-7',remaining:55,updatedAt:Date.now()+50}],movements:[mv('new-7','L-7','CUT',5,Date.now()+50)]});
+  assert.equal(left('L-7'),55);
+
+  // the later move wins even when its phone syncs first; a code corrected by an admin survives an old copy
+  mk('L-8');
+  sync({device:'B',items:[{...base,id:'L-8',location:'New',code:'L1-X',updatedAt:t0+6*D}],movements:[mv('m8b','L-8','MOVE',120,t0+6*D),mv('e8','L-8','EDIT',120,t0+6*D)]});
+  sync({device:'C',items:[{...base,id:'L-8',location:'Old',remaining:115,updatedAt:t0+7*D}],movements:[mv('m8c','L-8','MOVE',120,t0+2*D),mv('c8','L-8','CUT',5,t0+7*D)]});
+  assert.equal(roll('L-8')[13],'New'); assert.equal(roll('L-8')[2],'L1-X'); assert.equal(left('L-8'),115);
+
+  // a deleted carton received again; a roll already shipped is not turned into a deleted one
+  mk('L-9');
+  sync({device:'B',items:[{...base,id:'L-9',remaining:0,status:'VOID',updatedAt:t0+D}],movements:[mv('v9','L-9','VOID',120,t0+D)]});
+  assert.equal(roll('L-9')[7],'VOID');
+  sync({device:'C',items:[{...base,id:'L-9',location:'Z',updatedAt:t0+2*D}],movements:[mv('i9','L-9','IN',120,t0+2*D)]});
+  assert.equal(roll('L-9')[7],'IN_STOCK'); assert.equal(left('L-9'),120); assert.equal(roll('L-9')[13],'Z');
+  sync({device:'B',items:[{...base,id:'L-9',remaining:0,status:'SHIPPED',updatedAt:t0+3*D}],movements:[mv('o9','L-9','OUT',120,t0+3*D)]});
+  sync({device:'C',items:[{...base,id:'L-9',remaining:0,status:'VOID',updatedAt:t0+4*D}],movements:[mv('v9b','L-9','VOID',120,t0+4*D)]});
+  assert.equal(roll('L-9')[7],'SHIPPED');
+
+  // rows a phone did not change are not written, so something typed there at the same moment stays
+  const quiet=I.cells.findIndex(x=>x[0]==='L-3new'), realRange=I.getRange; const written=new Set();
+  I.getRange=function(a,b,c,d){ const g=realRange.call(this,a,b,c,d), set=g.setValues; g.setValues=function(v){ for(let k=0;k<(c||1);k++) written.add(a-1+k); return set.call(this,v); }; return g; };
+  sync({device:'B',movements:[mv('x1','L-8','CUT',1,Date.now())],items:[{...base,id:'L-8',remaining:114,updatedAt:Date.now()}]});
+  I.getRange=realRange; assert.ok(!written.has(quiet)); assert.equal(written.size,1); assert.equal(left('L-8'),114);
+
+  // one phone at a time answers a request
+  sync({device:'A',requests:[{id:'rq1',kind:'UNDO',target:'x',requestedBy:'U',device:'A',requestedAt:1,status:'PENDING',updatedAt:1}]});
+  const claim=phone=>post({token:'tok',action:'claim',id:'rq1',phone});
+  assert.equal(claim('p1').granted,true); assert.equal(claim('p2').granted,false); assert.equal(claim('p1').granted,true);
+  sync({device:'A',requests:[{id:'rq1',kind:'UNDO',target:'x',requestedBy:'U',device:'A',requestedAt:1,status:'APPROVED',decidedBy:'Ali',decidedAt:2,updatedAt:2}]});
+  assert.deepEqual([claim('p1').granted,claim('p1').decidedBy],[false,'Ali']);
+
+  // one letter on two phones is reported; a new phone taking over a letter is not, and a new letter ends the report
+  const shared=(device,phone)=>sync({device,phone}).devices.filter(d=>d.shared).map(d=>d.device);
+  assert.deepEqual(shared('Q','p1'),[]); assert.deepEqual(shared('Q','p2'),[]); assert.deepEqual(shared('Q','p2'),[]);
+  assert.deepEqual(shared('Q','p1'),['Q']); assert.deepEqual(shared('R','p1'),[]); assert.deepEqual(shared('Q','p2'),[]);
+
+  // many phones, random work, random syncs, answers lost on the way and stops in the middle of a write
+  let seed=7; const rnd=k=>{ seed=(seed*1103515245+12345)%2147483648; return seed%k; };
+  for(let round=0;round<25;round++){
+    const ids=[0,1,2,3].map(k=>'R'+round+'-'+k), truth={}, place={}, when={};
+    sync({device:'A',items:ids.map(id=>({...base,id,qty:1000,remaining:1000})),movements:ids.map(id=>mv('in-'+id,id,'IN',1000,t0))});
+    ids.forEach(id=>{ truth[id]=1000; place[id]='A'; when[id]=0; });
+    const phones=[0,1,2].map(p=>({p,items:Object.fromEntries(ids.map(id=>[id,{...base,id,qty:1000,remaining:1000}])),dirty:new Set(),moves:[],waste:[]}));
+    let clock=t0+D, c=0;
+    const send=(ph,ok)=>{
+      const body={device:'S'+ph.p,items:[...ph.dirty].map(id=>({...ph.items[id]})),movements:ph.moves.map(x=>({...x}))};
+      if(ok==='stop') ctx.SpreadsheetApp.flush=()=>{ throw new Error('stopped'); };
+      const r=post({token:'tok',action:'sync',since:0,...body}); ctx.SpreadsheetApp.flush=()=>{};
+      if(ok!=='yes'||!r.ok) return;
+      ph.dirty.clear(); ph.moves=[]; r.items.forEach(x=>{ if(ph.items[x.id]&&ph.items[x.id].updatedAt<=x.updatedAt) ph.items[x.id]={...x}; });
+    };
+    for(let k=0;k<60;k++){
+      const ph=phones[rnd(3)], id=ids[rnd(4)], it=ph.items[id]; clock+=1000; const q=1+rnd(6), mid=('r'+round+'n'+(++c)+'-'+ph.p+'xxxxxxxx');
+      const log=(type,qty,x)=>{ it.updatedAt=clock; ph.dirty.add(id); ph.moves.push(mv(mid,id,type,qty,clock,x)); };
+      switch(rnd(7)){
+        case 0: case 1: it.remaining-=q; truth[id]-=q; log('CUT',q,{customer:'K'}); break;
+        case 2: it.remaining-=q; truth[id]-=q; log('WASTE',q); ph.waste.push([mid,id,q]); break;
+        case 3: it.location='P'+c; if(clock>when[id]){ place[id]=it.location; when[id]=clock; } log('MOVE',it.remaining); break;
+        case 4: { const w=ph.waste.pop(); if(!w) break; const x=ph.items[w[1]]; x.remaining+=w[2]; truth[w[1]]+=w[2]; x.updatedAt=clock; ph.dirty.add(w[1]); ph.moves.push(mv(mid,w[1],'UNDO',w[2],clock,{reference:w[0]})); break; }
+        default: send(ph,['yes','yes','lost','stop'][rnd(4)]);
+      }
+    }
+    phones.forEach(ph=>send(ph,'yes')); phones.forEach(ph=>send(ph,'yes'));
+    ids.forEach(id=>{ assert.equal(left(id),truth[id],id); assert.equal(roll(id)[13],place[id]); phones.forEach(ph=>{ assert.equal(ph.items[id].remaining,truth[id]); assert.equal(ph.items[id].location,place[id]); }); });
+  }
 }
 console.log('APPS_SCRIPT_TESTS_OK');

@@ -13,8 +13,8 @@ android {
         applicationId = "com.zinax.stock"
         minSdk = 26
         targetSdk = 35
-        versionCode = 60
-        versionName = "2.21.0"
+        versionCode = 61
+        versionName = "2.22.0"
     }
 
     signingConfigs {
@@ -84,4 +84,7 @@ dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
     testImplementation("junit:junit:4.13.2")
+    // The repository and sync tests run on a real (in-memory) Room database.
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
 }

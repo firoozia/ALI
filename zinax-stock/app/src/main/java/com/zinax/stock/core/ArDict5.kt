@@ -77,7 +77,7 @@ Google had a problem ({}). The app tries again by itself in a minute. ⇒ حدث
 The web app answered with error {} ⇒ ردّ تطبيق الويب بالخطأ {}
 Bad request ⇒ طلب غير صالح
 Receive by scan ⇒ الاستلام بالمسح
-No supplier-labelled list yet. Import the carton labels file with Import list first, then wait for it to sync to the other phones. ⇒ لا توجد قائمة بملصقات المورّد بعد. استورد ملف ملصقات الكراتين عبر Import list أولاً ثم انتظر مزامنتها مع الهواتف الأخرى.
+No supplier-labelled list yet. Import the carton labels file with Receive → Import a packing list first, then wait for it to sync to the other phones. ⇒ لا توجد قائمة بملصقات المورّد بعد. استورد ملف ملصقات الكراتين عبر «استلام البضاعة ← استيراد قائمة تعبئة» أولاً ثم انتظر مزامنتها مع الهواتف الأخرى.
 {} of {} cartons received ⇒ {1} من {2} كرتون تم استلامها
 Scan cartons ⇒ مسح الكراتين
 Not in any imported list. Check the list was imported and synced. ⇒ غير موجود في أي قائمة مستوردة. تأكد من استيراد القائمة ومزامنتها.
@@ -305,5 +305,13 @@ Not a Zinax label ⇒ ليس ملصق زيناكس
 Point at one label after another ⇒ وجّه الكاميرا إلى ملصق تلو الآخر
 Allow the camera so the app can scan labels. ⇒ اسمح بالكاميرا ليتمكن التطبيق من مسح الملصقات.
 Allow camera ⇒ السماح بالكاميرا
+Answering a request needs internet, so two admins do not do it twice. Try again when this phone can sync. ⇒ الرد على الطلب يحتاج إلى الإنترنت حتى لا ينفذه مديران مرتين. حاول مجددًا عندما يتمكن هذا الهاتف من المزامنة.
+Another admin is answering this request now ⇒ مدير آخر يرد على هذا الطلب الآن
+Checking with the sheet… ⇒ جارٍ التحقق من الشيت…
+The customer already returned some of this. Take the rest back with Return. ⇒ أعاد العميل جزءًا من هذا بالفعل. استرجع الباقي عبر Return.
+Two phones use letter {} ⇒ هاتفان يستخدمان الحرف {}
+Two phones can print the same label ID. Ask an admin to change the letter of one of them. ⇒ قد يطبع هاتفان رقم الملصق نفسه. اطلب من المدير تغيير حرف أحدهما.
+Two phones use letter {} and can print the same label ID. On one of them choose a letter that is not in this list. ⇒ هاتفان يستخدمان الحرف {} وقد يطبعان رقم الملصق نفسه. اختر على أحدهما حرفًا غير موجود في هذه القائمة.
+More was taken than was left ⇒ أُخذ أكثر من المتبقي
 """
 }

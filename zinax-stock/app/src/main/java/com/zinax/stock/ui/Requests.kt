@@ -55,6 +55,7 @@ fun RequestsScreen(onBack: () -> Unit, openId: String? = null, openAction: Strin
     val done = shown.filter { it.status != RequestStatus.PENDING }
     var deciding by remember { mutableStateOf<Decision?>(null) }
     var opened by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf<String?>(null) }
     val status = LocalStatus.current
 
     LaunchedEffect(all, openId) {
@@ -88,9 +89,10 @@ fun RequestsScreen(onBack: () -> Unit, openId: String? = null, openAction: Strin
                     RequestText(r)
                     if (admin) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { deciding = Decision(r, true) }, modifier = Modifier.weight(1f)) { Text("Approve") }
-                            OutlinedButton(onClick = { deciding = Decision(r, false) }, modifier = Modifier.weight(1f)) { Text("Reject") }
+                            Button(onClick = { deciding = Decision(r, true) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Approve") }
+                            OutlinedButton(onClick = { deciding = Decision(r, false) }, enabled = busy == null, modifier = Modifier.weight(1f)) { Text("Reject") }
                         }
+                        if (busy == r.id) Text("Checking with the sheet…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         Text("Waiting for an admin", color = status.warn, style = MaterialTheme.typography.labelLarge)
                     }
@@ -133,15 +135,23 @@ fun RequestsScreen(onBack: () -> Unit, openId: String? = null, openAction: Strin
             confirmButton = {
                 TextButton(onClick = {
                     deciding = null
+                    busy = d.request.id
                     scope.launch {
                         try {
+                            Graph.sync.beforeDecision(d.request.id)
                             val roll = if (d.approve) Graph.repo.approveRequest(d.request.id, name) else { Graph.repo.rejectRequest(d.request.id, name, note); null }
                             Graph.printUndoRoll(roll)
+                            busy = null
                             RequestNotifier.cancel(context, d.request.id)
+                            // At once, so the other admins' phones know.
+                            Graph.scope.launch { try { Graph.sync.sync() } catch (_: Exception) {} }
                             snackbar.showSnackbar(
                                 if (d.approve) "Approved and done" + (roll?.let { " · new open roll ${it.id}" } ?: "") else "Rejected",
                             )
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
                         } catch (e: Exception) {
+                            busy = null
                             snackbar.showSnackbar(e.message ?: "Could not do it")
                         }
                     }
