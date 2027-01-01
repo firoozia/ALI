@@ -325,7 +325,7 @@ assert.equal(post({token:'tok',action:'sync',since:0}).lastBackup,1234);
   assert.equal(st().filter(x=>x[1]==='SAW BLADE').length,1);
   // empty cell: back to the default
   G.cells[at('G_TOOLS')][gcols.length]=''; G.cells[at('PVC')][gcols.length]='';
-  vm.runInContext('stockSheet_()',ctx);
+  ctx.refreshStock();
   assert.equal(st().filter(x=>x[1]==='SAW BLADE').length,2); assert.equal(st().filter(x=>x[1]==='888').length,1);
 }
 console.log('APPS_SCRIPT_TESTS_OK');

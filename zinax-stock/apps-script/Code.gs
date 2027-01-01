@@ -1125,6 +1125,9 @@ function botNames_(req) {
 /** Makes a backup now, e.g. before a big change in the sheet. */
 function backupNow() { nightlyBackup(); }
 
+/** Rebuilds the Stock, By location and Low stock tabs from Items (after changing StockBySize, say). Changes no data. */
+function refreshStock() { stockSheet_(); }
+
 /** Copies past the retention: older than BACKUP_DAYS, except the first of each month for BACKUP_MONTHS months. */
 function backupsToDelete_(backups, now, tz) {
   const day = 24 * 3600 * 1000;
