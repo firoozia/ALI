@@ -216,12 +216,12 @@ Piece split off (joint) ⇒ فُصلت قطعة (وصلة)
 Split from another roll ⇒ مفصولة من لفة أخرى
 Print both labels automatically when a roll is split at a joint ⇒ طباعة الملصقين تلقائياً عند قسمة لفة عند وصلة
 Could not split ⇒ تعذّرت القسمة
-Print size on rolls ⇒ حجم الطباعة على اللفات
-For rolls with a narrow edge: the roll and OPEN labels of the groups chosen below print smaller, in the middle of the same paper, so the QR sits flat on the edge and scans. Customer labels stay full size. ⇒ للفات ذات الحافة الضيقة: ملصق اللفة وملصق OPEN للمجموعات المختارة أدناه يُطبعان بحجم أصغر في وسط الورقة نفسها، ليستقر رمز QR مستوياً على الحافة ويُمسح. ملصق الزبون يبقى بحجمه الكامل.
-Full size: the label fills the paper. ⇒ الحجم الكامل: الملصق يملأ الورقة.
-{}%: printed area {}, in the middle of the {} × {} mm paper. ⇒ {1}%: مساحة الطباعة {2}، في وسط ورقة {3} × {4} مم.
+QR size on rolls ⇒ حجم رمز QR على اللفات
+For rolls with a narrow edge: on the roll and OPEN labels of the groups chosen below the QR prints smaller, in the middle of the label's height, so it sits flat on the edge and scans. The code, size, amount and label ID stay where they are. ⇒ للفات ذات الحافة الضيقة: على ملصق اللفة وملصق OPEN للمجموعات المختارة أدناه يُطبع رمز QR أصغر في منتصف ارتفاع الملصق، ليستقر مستوياً على الحافة ويُمسح. الرمز والمقاس والكمية ورقم الملصق تبقى في أماكنها.
+Full size: the QR at the top right, as on other labels. ⇒ الحجم الكامل: رمز QR أعلى اليمين كبقية الملصقات.
+{}%: QR {}, in the middle of the label's height. ⇒ {1}%: رمز QR {2}، في منتصف ارتفاع الملصق.
 Groups printed at this size ⇒ المجموعات التي تُطبع بهذا الحجم
-Very small: if the phone struggles to scan, go up to 55%. ⇒ صغير جداً: إذا صعب المسح على الهاتف، ارفعه إلى 55%.
+Very small: if the phone struggles to scan, go up to 60%. ⇒ صغير جداً: إذا صعب المسح على الهاتف، ارفعه إلى 60%.
 Tap a roll for its actions ⇒ اضغط على اللفة لإظهار إجراءاتها
 """
 }

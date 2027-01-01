@@ -13,8 +13,8 @@ android {
         applicationId = "com.zinax.stock"
         minSdk = 26
         targetSdk = 35
-        versionCode = 54
-        versionName = "2.17.0"
+        versionCode = 55
+        versionName = "2.17.1"
     }
 
     signingConfigs {

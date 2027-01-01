@@ -122,10 +122,11 @@ private fun RollScaleSection(w: Int, h: Int) {
     val prefs = Graph.prefs
     var scale by remember { mutableStateOf(prefs.rollScale) }
     var groups by remember { mutableStateOf(prefs.rollScaleGroups) }
-    Text("Print size on rolls", style = MaterialTheme.typography.labelLarge)
+    Text("QR size on rolls", style = MaterialTheme.typography.labelLarge)
     Text(
-        "For rolls with a narrow edge: the roll and OPEN labels of the groups chosen below print smaller, in the middle " +
-            "of the same paper, so the QR sits flat on the edge and scans. Customer labels stay full size.",
+        "For rolls with a narrow edge: on the roll and OPEN labels of the groups chosen below the QR prints smaller, " +
+            "in the middle of the label's height, so it sits flat on the edge and scans. The code, size, amount and " +
+            "label ID stay where they are.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -137,9 +138,11 @@ private fun RollScaleSection(w: Int, h: Int) {
         value = scale.toFloat(), onValueChange = { scale = it.toInt() }, onValueChangeFinished = { prefs.rollScale = scale },
         valueRange = Tspl.MIN_SCALE.toFloat()..100f, steps = 100 - Tspl.MIN_SCALE - 1,
     )
-    val printed = String.format(java.util.Locale.US, "%.0f × %.0f mm", w * scale / 100f, h * scale / 100f)
+    // The QR is 196 of the 312 design units of the label's height, and the design fits the shorter side.
+    val qrMm = minOf(w / 58f, h / 39f) * 24.5f * scale / 100f
+    val qrText = String.format(java.util.Locale.US, "%.0f mm", qrMm)
     Text(
-        if (scale >= 100) "Full size: the label fills the paper." else "$scale%: printed area $printed, in the middle of the $w × $h mm paper.",
+        if (scale >= 100) "Full size: the QR at the top right, as on other labels." else "$scale%: QR $qrText, in the middle of the label's height.",
         style = MaterialTheme.typography.bodyMedium,
     )
     Text("Groups printed at this size", style = MaterialTheme.typography.labelMedium)
@@ -160,7 +163,7 @@ private fun RollScaleSection(w: Int, h: Int) {
             LabelPreview(LabelSpec.Remainder(sample.copy(remaining = 45.5)), setup, Modifier.weight(1f))
         }
         if (scale < 55) Text(
-            "Very small: if the phone struggles to scan, go up to 55%.",
+            "Very small: if the phone struggles to scan, go up to 60%.",
             style = MaterialTheme.typography.bodySmall, color = LocalStatus.current.warn,
         )
     }

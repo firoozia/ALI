@@ -220,12 +220,12 @@ Piece split off (joint) ⇒ تکه جدا شد (جوینت)
 Split from another roll ⇒ جدا شده از رول دیگر
 Print both labels automatically when a roll is split at a joint ⇒ چاپ خودکار هر دو لیبل هنگام تقسیم رول در جوینت
 Could not split ⇒ تقسیم انجام نشد
-Print size on rolls ⇒ اندازه چاپ روی رول
-For rolls with a narrow edge: the roll and OPEN labels of the groups chosen below print smaller, in the middle of the same paper, so the QR sits flat on the edge and scans. Customer labels stay full size. ⇒ برای رول‌هایی که لبه باریک دارند: لیبل رول و لیبل OPEN گروه‌های انتخاب‌شده در زیر کوچک‌تر و در وسط همان کاغذ چاپ می‌شوند تا QR صاف روی لبه بنشیند و اسکن شود. لیبل مشتری همان اندازه کامل می‌ماند.
-Full size: the label fills the paper. ⇒ اندازه کامل: لیبل کل کاغذ را می‌گیرد.
-{}%: printed area {}, in the middle of the {} × {} mm paper. ⇒ {1}%: محدوده چاپ {2}، در وسط کاغذ {3} × {4} میلی‌متری.
+QR size on rolls ⇒ اندازه QR روی رول
+For rolls with a narrow edge: on the roll and OPEN labels of the groups chosen below the QR prints smaller, in the middle of the label's height, so it sits flat on the edge and scans. The code, size, amount and label ID stay where they are. ⇒ برای رول‌هایی که لبه باریک دارند: روی لیبل رول و لیبل OPEN گروه‌های انتخاب‌شده در زیر، QR کوچک‌تر و در وسط ارتفاع لیبل چاپ می‌شود تا صاف روی لبه بنشیند و اسکن شود. کد، سایز، مقدار و شماره لیبل سر جای خودشان می‌مانند.
+Full size: the QR at the top right, as on other labels. ⇒ اندازه کامل: QR بالا سمت راست، مثل بقیه لیبل‌ها.
+{}%: QR {}, in the middle of the label's height. ⇒ {1}%: QR {2}، در وسط ارتفاع لیبل.
 Groups printed at this size ⇒ گروه‌هایی که با این اندازه چاپ می‌شوند
-Very small: if the phone struggles to scan, go up to 55%. ⇒ خیلی کوچک است: اگر گوشی سخت اسکن کرد، تا 55% بالا ببرید.
+Very small: if the phone struggles to scan, go up to 60%. ⇒ خیلی کوچک است: اگر گوشی سخت اسکن کرد، تا 60% بالا ببرید.
 Tap a roll for its actions ⇒ برای کارهای هر رول روی آن بزنید
 """
 }

@@ -18,13 +18,14 @@ object Tspl {
         /** TSPL prints a dot for bit 0. Turn on if labels come out as negatives. */
         val invert: Boolean = false,
         /**
-         * Roll and OPEN labels of the groups in [rollScaleGroups] are printed at this percentage of the label,
-         * in its middle, for rolls whose edge is narrower than the paper (PVC film: about 22 mm).
+         * On roll and OPEN labels of the groups in [rollScaleGroups] the QR prints at this percentage of its
+         * size, in the middle of the label's height, for rolls whose edge is narrower than the paper (PVC film:
+         * about 22 mm). The text stays where it is.
          */
         val rollScale: Int = 100,
         val rollScaleGroups: Set<String> = emptySet(),
     ) {
-        /** How much of the label a roll or OPEN label of group [group] uses, 1 = all of it. */
+        /** Size of the QR on a roll or OPEN label of group [group], 1 = full size at the top. */
         fun scaleFor(group: String): Float = if (group in rollScaleGroups) rollScale.coerceIn(MIN_SCALE, 100) / 100f else 1f
     }
 

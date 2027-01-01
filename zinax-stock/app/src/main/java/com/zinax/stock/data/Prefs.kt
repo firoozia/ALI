@@ -136,7 +136,7 @@ class Prefs(context: Context) {
         get() = sp.getInt("labelHeightMm", 39)
         set(v) = edit { putInt("labelHeightMm", v.coerceIn(Tspl.MIN_MM, Tspl.MAX_HEIGHT_MM)) }
 
-    /** Roll and OPEN labels of [rollScaleGroups] print at this percentage of the label, centred (100 = full size). */
+    /** On roll and OPEN labels of [rollScaleGroups] the QR prints at this percentage, centred (100 = full size). */
     var rollScale: Int
         get() = sp.getInt("rollScale", 100)
         set(v) = edit { putInt("rollScale", v.coerceIn(Tspl.MIN_SCALE, 100)) }

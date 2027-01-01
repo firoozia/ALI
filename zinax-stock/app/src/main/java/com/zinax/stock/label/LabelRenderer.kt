@@ -27,20 +27,12 @@ object LabelRenderer {
     /** A white bitmap of the real label size; [c] draws in design units [w] × [h]. */
     private class Page(val bmp: Bitmap, val c: Canvas, val k: Float, val w: Float, val h: Float)
 
-    /**
-     * [scale] below 1 draws the label smaller, in the middle of the paper, with white all round (roll labels of
-     * groups set to print small). The offset is whole printer dots so the QR modules stay sharp.
-     */
-    private fun page(setup: Tspl.Setup, scale: Float = 1f): Page {
+    private fun page(setup: Tspl.Setup): Page {
         val bmp = Bitmap.createBitmap(Tspl.widthDots(setup), Tspl.heightDots(setup), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp).apply { drawColor(Color.WHITE) }
-        val s = scale.coerceIn(Tspl.MIN_SCALE / 100f, 1f)
-        val cw = bmp.width * s
-        val ch = bmp.height * s
-        c.translate(((bmp.width - cw) / 2f).toInt().toFloat(), ((bmp.height - ch) / 2f).toInt().toFloat())
-        val k = minOf(cw / BASE_W, ch / BASE_H)
+        val k = minOf(bmp.width / BASE_W, bmp.height / BASE_H)
         c.scale(k, k)
-        return Page(bmp, c, k, cw / k, ch / k)
+        return Page(bmp, c, k, bmp.width / k, bmp.height / k)
     }
 
     /** White space kept around the QR so cameras find its edges: about two QR modules. */
@@ -49,15 +41,28 @@ object LabelRenderer {
     /** QR side in design units: 196 on the base label, smaller if the page is short. */
     private fun qrSide(p: Page) = minOf(196f, p.h - 2 * QR_QUIET - 40f)
 
+    /**
+     * Where the QR of a roll or OPEN label goes: full size at the top right, or, for groups set to a smaller
+     * roll scale, smaller and in the middle of the label's height, so it sits flat on a narrow roll edge
+     * (PVC film: 22 mm) instead of bending over it. The text around it stays as it is.
+     */
+    private class QrBox(val left: Float, val top: Float, val size: Float)
+
+    private fun qrBox(p: Page, scale: Float): QrBox {
+        val size = qrSide(p) * scale
+        val top = if (scale < 1f) (p.h - size) / 2f else QR_QUIET
+        return QrBox(p.w - QR_QUIET - size, top, size)
+    }
+
     fun render(item: Item, setup: Tspl.Setup): Bitmap {
-        val p = page(setup, setup.scaleFor(item.category))
+        val p = page(setup)
         val c = p.c
         val w = p.w
         val h = p.h
 
-        val qrSize = qrSide(p)
-        val qrLeft = w - QR_QUIET - qrSize
-        drawQr(p, item.id, qrLeft, QR_QUIET, qrSize)
+        val qr = qrBox(p, setup.scaleFor(item.category))
+        val qrLeft = qr.left
+        drawQr(p, item.id, qrLeft, qr.top, qr.size)
 
         val condensed = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         val textWidth = qrLeft - MARGIN - QR_QUIET
@@ -211,17 +216,18 @@ object LabelRenderer {
      * Right: the QR with a black OPEN block under it, kept clear of the QR's white border.
      */
     fun renderRemainder(item: Item, setup: Tspl.Setup): Bitmap {
-        val p = page(setup, setup.scaleFor(item.category))
+        val p = page(setup)
         val c = p.c
         val w = p.w
         val h = p.h
-        val qrSize = qrSide(p)
-        val qrLeft = w - QR_QUIET - qrSize
-        drawQr(p, item.id, qrLeft, QR_QUIET, qrSize)
+        val qr = qrBox(p, setup.scaleFor(item.category))
+        val qrSize = qr.size
+        val qrLeft = qr.left
+        drawQr(p, item.id, qrLeft, qr.top, qrSize)
         val textWidth = qrLeft - MARGIN - QR_QUIET
 
         // OPEN block under the QR, leaving the QR's white border free of black.
-        val blockTop = QR_QUIET + qrSize + 16f
+        val blockTop = qr.top + qrSize + 16f
         val blockBottom = h - MARGIN
         if (blockBottom - blockTop >= 30f) {
             c.drawRect(qrLeft, blockTop, qrLeft + qrSize, blockBottom, Paint().apply { color = Color.BLACK })
