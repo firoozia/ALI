@@ -137,21 +137,30 @@ class GuidePicturesTest {
         // Signing in
         Graph.session.lock()
         scene("lock", 620) { LockScreen() }
+        scene("lock-forgot", 620, { tap("Forgot PIN?") }) { LockScreen() }
         Graph.session.login(sara)
 
         // Home
-        scene("home", 790) { HomeScreen(rememberNavController()) }
-        scene("home-send", 790, { tap("Send stock list") }) { HomeScreen(rememberNavController()) }
+        scene("home", 850) { HomeScreen(rememberNavController()) }
+        scene("home-send", 850, { tap("Send stock list") }) { HomeScreen(rememberNavController()) }
+        val phones = Graph.prefs.devicesJson
+        Graph.prefs.devicesJson = JSONArray(phones).also { it.getJSONObject(1).put("at", System.currentTimeMillis() - 3 * 24 * 3600_000L) }.toString()
+        Graph.prefs.updateName = "2.23.0"
+        Graph.prefs.updateCode = 999
+        Graph.prefs.updateUrl = "https://github.com/"
+        scene("home-alerts", 900) { HomeScreen(rememberNavController()) }
+        Graph.prefs.updateCode = 0
+        Graph.prefs.devicesJson = phones
         Graph.session.login(omar)
-        scene("home-user", 790) { HomeScreen(rememberNavController()) }
+        scene("home-user", 850) { HomeScreen(rememberNavController()) }
         Graph.session.login(sara)
         UiLang.lang = "fa"
-        scene("home-fa", 790) { HomeScreen(rememberNavController()) }
+        scene("home-fa", 890) { HomeScreen(rememberNavController()) }
         UiLang.lang = "ar"
-        scene("home-ar", 790) { HomeScreen(rememberNavController()) }
+        scene("home-ar", 890) { HomeScreen(rememberNavController()) }
         UiLang.lang = "en"
         Graph.prefs.appTheme = AppTheme.TEAL.id
-        scene("home-teal", 790) { HomeScreen(rememberNavController()) }
+        scene("home-teal", 850) { HomeScreen(rememberNavController()) }
         Graph.prefs.appTheme = AppTheme.EMERALD.id
         scene("scan", 1180) { ItemHistoryScreen(open101.id, {}, {}, {}) }
 
@@ -197,9 +206,10 @@ class GuidePicturesTest {
         // Stock
         scene("stock", 860) { Stock() }
         scene("stock-open", 1180, { type("Search code", "101"); tap("full"); tap(open101.id.substringAfterLast('-')) }) { Stock() }
+        scene("stock-rolls", 860, { tap("Open rolls (") }) { Stock() }
         scene("stock-tools", 860, { swipeRow("All groups", 700f); tap("Tools (") }) { Stock() }
         scene("stock-move", 1180, { type("Search code", "101"); tap("full"); tap(open101.id.substringAfterLast('-')); tap("Move", exact = true) }) { Stock() }
-        scene("stock-reserve", 1180, { type("Search code", "104"); tap("rolls"); tap(reservedMate()); tap("Reserve", exact = true); type("Customer", "Oak & Co") }) { Stock() }
+        scene("stock-reserve", 1180, { type("Search code", "104"); tap("4 rolls"); tap(reservedMate()); tap("Reserve", exact = true); type("Customer", "Oak & Co") }) { Stock() }
         scene("stock-edit", 1180, { type("Search code", "101"); tap("full"); tap(open101.id.substringAfterLast('-')); tap("Edit", exact = true, last = true) }) { Stock() }
 
         // Count
@@ -241,6 +251,7 @@ class GuidePicturesTest {
         scene("print-running", 620) { PrintDialog() }
         printState(PrintState.Done("pallet 2 · 104", three))
         scene("print-done", 620) { PrintDialog() }
+        scene("print-from", 620, { tap("Reprint from") }) { PrintDialog() }
         printState(PrintState.Idle)
     }
 
@@ -484,7 +495,7 @@ class GuidePicturesTest {
     ).filter { it.isNotBlank() }.joinToString(" | ")
 
     /** The lists come from the database on other threads. */
-    private fun settle(times: Int = 16) = repeat(times) {
+    private fun settle(times: Int = 12) = repeat(times) {
         Thread.sleep(20)
         shadowOf(Looper.getMainLooper()).idleFor(50, TimeUnit.MILLISECONDS)
     }
@@ -495,9 +506,11 @@ class GuidePicturesTest {
             (dialogs().reversed().map { it.window!!.decorView } + main).flatMap { roots(it) }.flatMap { all(it.semanticsOwner.rootSemanticsNode) }
 
         fun tap(text: String, exact: Boolean = false, last: Boolean = false) {
-            val hits = nodes().filter { n ->
+            fun hits() = nodes().filter { n ->
                 n.config.getOrNull(SemanticsActions.OnClick) != null && texts(n).let { if (exact) it == text else text in it }
             }
+            var hits = hits()
+            repeat(15) { if (hits.isEmpty()) { settle(); hits = hits() } }
             val n = (if (last) hits.lastOrNull() else hits.firstOrNull())
                 ?: error("no button \"$text\" among: " + nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null }.joinToString(" / ") { texts(it).take(50) })
             n.config.getOrNull(SemanticsActions.OnClick)!!.action!!.invoke()
