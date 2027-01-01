@@ -2,9 +2,14 @@
  * Zinax Stock: item names, SKUs and groups from the ARYAK list (ARYAK-Item-Names-SKU-Updated.xlsx).
  * Add it as a second file next to Code.gs in the same Apps Script project (Files > + > Script, name it Names).
  *
- * 1. Run backupNow (in Code.gs) for a copy of the sheet.
- * 2. Run previewItemNames: nothing changes; the tab "Names check" lists what would happen, line by line.
- * 3. Run applyItemNames. Then:
+ * 1. Keep a full copy of the spreadsheet first: File > Make a copy (not backupNow, whose clean-up of old copies
+ *    runs over the whole backup folder).
+ * 2. Run snapshotItemsBefore: the Items tab is copied to "Items before" (only that new tab is written).
+ * 3. Run previewItemNames: only the tab "Names check" is written; it lists what would happen, line by line.
+ * 4. Run applyItemNames, then compareItemsBefore: the tab "Names compare" checks every roll by ID against
+ *    "Items before" (amount, length, unit, status, place, reservation, shipment, pallet, weights, date, phone).
+ *    applyItemNames can be run again: a second run finds nothing left to change and writes nothing but its report.
+ *    Then:
  *    - Groups: Tools is added (saw blades and router bits move into it), Edge banding glue is renamed Glue
  *      (Jowat moves into it from Vacuum glue), Slide drawer is renamed Accessory. Emptied groups are hidden.
  *    - Rolls: the spellings listed in ITEM_FIXES are made the same, so one product is one line in Stock.
@@ -160,7 +165,19 @@ const ITEM_FIXES = [
 ];
 
 function previewItemNames() { return itemNames_(false); }
-function applyItemNames() { return itemNames_(true); }
+
+/** Runs under the same lock as the phones' sync, so the two never write at the same time. */
+function applyItemNames() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try { return itemNames_(true); } finally { lock.releaseLock(); }
+}
+
+/** Makes room before writing up to row [last], so a write never falls off the end of the tab. */
+function namesRoom_(sh, last) {
+  const max = sh.getMaxRows();
+  if (last > max) sh.insertRowsAfter(max, last - max);
+}
 
 /** Product keys compared loosely: no spaces or case, "0.18.1400" = "0.18*1400", "50MM" = "50". */
 function nameKey_(group, code, size) {
@@ -272,6 +289,7 @@ function itemNames_(apply) {
   ITEM_NAMES.forEach(function (it) { exact[nameKey_(it[0], it[1], it[2])] = true; });
   const added = [];
   const named = {};
+  let productsChanged = false;
   ITEM_NAMES.forEach(function (it) {
     const group = it[0], code = it[1], size = it[2], unit = it[3], name = it[4], sku = it[5];
     const key = nameKey_(group, code, size);
@@ -291,17 +309,19 @@ function itemNames_(apply) {
       named[i] = true;
       if (n > 0) {
         note(W + 'HIDE DOUBLE', group, String(r[2]), String(r[3]), name, sku, 'row ' + (i + 2), 'Same product as row ' + (rows[0] + 2));
-        if (apply) { r[7] = true; stamp(r); }
+        if (apply) { r[7] = true; stamp(r); productsChanged = true; }
         return;
       }
       const changes = [];
       if (String(r[1]) !== group) changes.push('group ' + r[1] + ' → ' + group);
       if (String(r[2]) !== code) changes.push('code ' + r[2] + ' → ' + code);
       if (String(r[3] === null ? '' : r[3]) !== size) changes.push('size ' + r[3] + ' → ' + size);
-      note(W + (changes.length ? 'NAME + FIX' : 'NAME'), group, code, size, name, sku, 'row ' + (i + 2), changes.join('; '));
-      if (!apply) return;
+      const fresh = changes.length || String(r[NAME]) !== name || String(r[SKU]) !== sku;
+      note(W + (changes.length ? 'NAME + FIX' : fresh ? 'NAME' : 'NAMED ALREADY'), group, code, size, name, sku, 'row ' + (i + 2), changes.join('; '));
+      if (!apply || !fresh) return;
       r[1] = group; r[2] = code; r[3] = size; r[NAME] = name; r[SKU] = sku;
       stamp(r);
+      productsChanged = true;
     });
   });
 
@@ -328,17 +348,18 @@ function itemNames_(apply) {
   });
 
   if (apply) {
-    gsh.getRange(2, 1, groups.length, G.length).setValues(groups);
-    if (addGroups.length) gsh.getRange(gsh.getLastRow() + 1, 1, addGroups.length, G.length).setValues(addGroups);
-    if (items.length) ish.getRange(2, 1, items.length, I.length).setValues(items);
+    const groupsChanged = report.some(function (r) { return /GROUP$/.test(r[0]); });
+    if (groupsChanged) gsh.getRange(2, 1, groups.length, G.length).setValues(groups);
+    if (addGroups.length) { namesRoom_(gsh, gsh.getLastRow() + addGroups.length); gsh.getRange(gsh.getLastRow() + 1, 1, addGroups.length, G.length).setValues(addGroups); }
+    if (rolls) ish.getRange(2, 1, items.length, I.length).setValues(items);
+    if (moves.length) namesRoom_(sheet_('Movements'), sheet_('Movements').getLastRow() + moves.length);
     addMoves_(moves);
-    psh.getRange(1, NAME + 1, 1, 2).setValues([['Name', 'SKU']]).setFontWeight('bold');
-    if (prods.length) psh.getRange(2, 1, prods.length, width).setValues(prods);
-    if (added.length) psh.getRange(psh.getLastRow() + 1, 1, added.length, width).setValues(added);
-    bump_();
-    stockSheet_();
+    if (String(psh.getRange(1, NAME + 1).getValue()) !== 'Name') psh.getRange(1, NAME + 1, 1, 2).setValues([['Name', 'SKU']]).setFontWeight('bold');
+    if (productsChanged) psh.getRange(2, 1, prods.length, width).setValues(prods);
+    if (added.length) { namesRoom_(psh, psh.getLastRow() + added.length); psh.getRange(psh.getLastRow() + 1, 1, added.length, width).setValues(added); }
+    if (groupsChanged || rolls || productsChanged || added.length) { bump_(); stockSheet_(); }
   }
-  const order = ['CHECK STATUS', 'ADD GROUP', 'RENAME GROUP', 'HIDE GROUP', 'FIX ROLLS', 'NAME + FIX', 'NAME', 'ADD', 'HIDE DOUBLE', 'IN STOCK, NOT IN LIST'];
+  const order = ['CHECK STATUS', 'ADD GROUP', 'RENAME GROUP', 'HIDE GROUP', 'FIX ROLLS', 'NAME + FIX', 'NAME', 'ADD', 'HIDE DOUBLE', 'NAMED ALREADY', 'IN STOCK, NOT IN LIST'];
   const rank = function (s) { const i = order.indexOf(s.replace(/^WILL /, '')); return i < 0 ? 99 : i; };
   report.sort(function (a, b) { return rank(a[0]) - rank(b[0]); });
   writeSummary_(ss, 'Names check', 4, ['Status', 'Group', 'Code', 'Size', 'Name', 'SKU', 'Where', 'Note'], report,
@@ -347,4 +368,55 @@ function itemNames_(apply) {
   report.forEach(function (r) { count[r[0]] = (count[r[0]] || 0) + 1; });
   Logger.log(JSON.stringify(count) + ' · rolls changed: ' + rolls);
   return { counts: count, rolls: rolls };
+}
+
+// ---------- checking a run, roll by roll ----------
+
+/** Copies the Items tab to "Items before" (replacing an older one). Writes nothing else. */
+function snapshotItemsBefore() {
+  const ss = SpreadsheetApp.getActive();
+  const old = ss.getSheetByName('Items before');
+  if (old) ss.deleteSheet(old);
+  sheet_('Items').copyTo(ss).setName('Items before');
+  Logger.log('Items before: ' + (ss.getSheetByName('Items before').getLastRow() - 1) + ' rows');
+}
+
+/**
+ * Compares Items with "Items before" by ID and writes the tab "Names compare". Only group, code, size and the
+ * sync stamps (UpdatedAt, ServerAt, Check) may differ; any other difference, a missing, new or doubled ID is listed.
+ */
+function compareItemsBefore() {
+  const ss = SpreadsheetApp.getActive();
+  const bsh = ss.getSheetByName('Items before');
+  if (!bsh) throw new Error('Run snapshotItemsBefore first');
+  const I = SHEETS.Items;
+  const free = { Category: true, Code: true, Size: true, UpdatedAt: true, ServerAt: true, Check: true };
+  const read = function (sh) { const n = sh.getLastRow(); return n < 2 ? [] : sh.getRange(2, 1, n - 1, I.length).getValues(); };
+  const before = read(bsh), after = readAll_('Items');
+  const rows = [];
+  const index = function (list, tag) {
+    const m = {};
+    list.forEach(function (r) { const id = String(r[0]).trim(); if (!id) return; if (m[id]) rows.push(['DOUBLE ID', id, tag, '', '']); m[id] = r; });
+    return m;
+  };
+  const B = index(before, 'before'), A = index(after, 'after');
+  let same = 0, renamed = 0;
+  Object.keys(B).forEach(function (id) {
+    const b = B[id], a = A[id];
+    if (!a) { rows.push(['MISSING AFTER', id, '', '', '']); return; }
+    let bad = false, moved = false;
+    I.forEach(function (col, k) {
+      const x = b[k] instanceof Date ? b[k].getTime() : String(b[k]), y = a[k] instanceof Date ? a[k].getTime() : String(a[k]);
+      if (x === y) return;
+      if (free[col]) { if (col === 'Category' || col === 'Code' || col === 'Size') moved = true; return; }
+      bad = true; rows.push(['CHANGED', id, col, String(b[k]), String(a[k])]);
+    });
+    if (!bad) { if (moved) renamed++; else same++; }
+  });
+  Object.keys(A).forEach(function (id) { if (!B[id]) rows.push(['NEW AFTER', id, '', '', '']); });
+  const verdict = rows.length ? rows.length + ' problems' : 'OK: no amount, status, place or other field changed';
+  writeSummary_(ss, 'Names compare', 5, ['Problem', 'ID', 'Column', 'Before', 'After'], rows,
+    verdict + ' · ' + Object.keys(B).length + ' rolls before, ' + Object.keys(A).length + ' after · ' + renamed + ' renamed, ' + same + ' untouched');
+  Logger.log(verdict + ' · renamed ' + renamed + ' · untouched ' + same);
+  return { problems: rows.length, renamed: renamed, untouched: same };
 }
