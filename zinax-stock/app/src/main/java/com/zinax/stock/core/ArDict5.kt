@@ -223,5 +223,7 @@ Full size: the QR at the top right, as on other labels. ⇒ الحجم الكا�
 Groups printed at this size ⇒ المجموعات التي تُطبع بهذا الحجم
 Very small: if the phone struggles to scan, go up to 60%. ⇒ صغير جداً: إذا صعب المسح على الهاتف، ارفعه إلى 60%.
 Tap a roll for its actions ⇒ اضغط على اللفة لإظهار إجراءاتها
+full ⇒ كاملة
+of {} ⇒ من {}
 """
 }

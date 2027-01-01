@@ -5,6 +5,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
@@ -172,8 +175,11 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
                                 list.mapNotNull { notes["${it.category}|${it.code}|${it.size}|${it.unit}"] }.distinct())
                                 .filter { it.isNotBlank() }.joinToString(" · "),
                         )
-                        Spacer(Modifier.height(6.dp))
-                        LocationBadges(byPlace)
+                        // The open card shows the places as headers over its rolls instead.
+                        if (open != key) {
+                            Spacer(Modifier.height(6.dp))
+                            LocationBadges(byPlace)
+                        }
                         // Minimums are per size: name the sizes that are low.
                         list.map { it.size }.distinct().mapNotNull { sz -> low[com.zinax.stock.data.LowStock.key(first.category, first.code, sz, first.unit)] }
                             .takeIf { it.isNotEmpty() }?.let { lows ->
@@ -197,88 +203,56 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
                                 deleting = MoveTarget("Delete all ${list.size} of ${first.code}?", list.map { it.id }, "")
                             }) { Text("Delete all ${list.size}", color = LocalStatus.current.bad) }
                         }
-                        Text(
-                            "Tap a roll for its actions", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp),
-                        )
-                        // Open rolls first, the least left on top because they are used up first; then full ones by date.
-                        list.sortedWith(compareByDescending<Item> { it.isOpen }.thenBy { if (it.isOpen) it.remaining else 0.0 }.thenBy { it.receivedAt })
-                            .forEach { item ->
-                            HorizontalDivider()
-                            val status = LocalStatus.current
-                            val chosen = roll == item.id
-                            val rowMod = if (item.isOpen) {
-                                Modifier.fillMaxWidth()
-                                    .background(status.open.copy(alpha = 0.22f))
-                                    .drawBehind { drawRect(status.open, size = Size(4.dp.toPx(), size.height)) }
-                                    .clickable { roll = if (chosen) null else item.id }
-                                    .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
-                            } else {
-                                Modifier.fillMaxWidth()
-                                    .clickable { roll = if (chosen) null else item.id }
-                                    .padding(start = 2.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
-                            }
-                            // One roll: what is left first and large, then size, pallet and date, then the label ID.
-                            // Its actions show only when the roll is tapped, so the list stays easy to read.
-                            Column(rowMod, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            Format.qtyUnit(item.remaining, item.unit) + if (item.remaining < item.qty) " of ${Format.qty(item.qty)}" else "",
-                                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
-                                        listOfNotNull(
-                                            Format.size(item.size).takeIf { sz -> manySizes && sz.isNotBlank() },
-                                            item.pallet?.let { "Pallet $it" },
-                                            Format.date(item.receivedAt),
-                                        ).joinToString(" · ").takeIf { it.isNotBlank() }?.let { line ->
-                                            Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                                        }
-                                        Text(item.id, style = MonoStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        if (item.isOpen) OpenBadge(true)
-                                        LocationBadge(item.location)
-                                    }
-                                    Text(
-                                        if (chosen) "▲" else "▼", color = MaterialTheme.colorScheme.primary,
-                                        style = MaterialTheme.typography.labelLarge,
-                                    )
-                                }
+                        // Rolls under a header per place (most rolls first), so the place is not repeated on each.
+                        // In a place: open rolls first, the least left on top because they are used up first; then
+                        // full ones by date.
+                        val status = LocalStatus.current
+                        list.groupBy { it.location.ifBlank { NO_LOCATION } }.entries
+                            .sortedByDescending { it.value.size }
+                            .forEach { (where, rolls) ->
+                            PlaceHeader(where, "${rolls.size} ${Report.plural(first.categoryEnum.pack, rolls.size)} · " +
+                                Format.qtyUnit(rolls.sumOf { it.remaining }, first.unit))
+                            rolls.sortedWith(compareByDescending<Item> { it.isOpen }.thenBy { if (it.isOpen) it.remaining else 0.0 }.thenBy { it.receivedAt })
+                                .forEach { item ->
+                                val chosen = roll == item.id
+                                RollLine(item, manySizes, chosen) { roll = if (chosen) null else item.id }
                                 if (item.reservedFor.isNotBlank()) {
                                     Text(
                                         "Reserved for ${item.reservedFor}", color = status.warn, fontWeight = FontWeight.SemiBold,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 4.dp),
                                     )
                                 }
                                 if (item.id in waiting) {
-                                    Text("Waiting for admin", style = MaterialTheme.typography.labelMedium, color = status.warn)
+                                    Text(
+                                        "Waiting for admin", style = MaterialTheme.typography.labelMedium, color = status.warn,
+                                        modifier = Modifier.padding(start = 4.dp),
+                                    )
                                 }
                                 if (chosen) androidx.compose.material3.Surface(
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                                     shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                                 ) {
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(0.dp), modifier = Modifier.padding(4.dp)) {
                                     RowAction("Move") { moving = MoveTarget("Move ${item.id}", listOf(item.id), item.location) }
                                     RowAction("Reprint") { Graph.printQueue.print(listOf(item), item.id) }
-                                    RowAction("History") { onHistory(item.id) }
-                                    if (item.reservedFor.isBlank()) RowAction("Reserve") { reserving = item }
-                                    else RowAction("Release") { scope.launch { Graph.repo.reserve(listOf(item.id), "") } }
-                                    RowAction("✂ Cut") { onCut(item.id) }
-                                    RowAction("Damage", enabled = item.id !in waiting) { damaging = item }
-                                    RowAction("Edit", enabled = item.id !in waiting) { editing = listOf(item) }
                                     if (item.isOpen) {
                                         RowAction("Remainder") { Graph.printQueue.printLabels(listOf(LabelSpec.Remainder(item)), "remainder ${item.id}") }
                                     }
+                                    RowAction("✂ Cut") { onCut(item.id) }
+                                    RowAction("History") { onHistory(item.id) }
+                                    if (item.reservedFor.isBlank()) RowAction("Reserve") { reserving = item }
+                                    else RowAction("Release") { scope.launch { Graph.repo.reserve(listOf(item.id), "") } }
+                                    RowAction("Damage", enabled = item.id !in waiting) { damaging = item }
+                                    RowAction("Edit", enabled = item.id !in waiting) { editing = listOf(item) }
                                     if (item.id !in waiting) {
                                         RowAction("Delete", color = status.bad) { deleting = MoveTarget("Delete ${item.id}?", listOf(item.id), "") }
                                     }
                                 }
                                 }
+                                HorizontalDivider()
                             }
-                        }
+                            }
                     }
                 }
             }
@@ -403,4 +377,72 @@ private fun RowAction(text: String, color: androidx.compose.ui.graphics.Color = 
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
         modifier = Modifier.heightIn(min = 34.dp),
     ) { Text(text, color = color, style = MaterialTheme.typography.labelLarge) }
+}
+
+/** Place over the rolls of an open Stock card: name on the left, how many and how much on the right. */
+@Composable
+private fun PlaceHeader(name: String, summary: String) {
+    val status = LocalStatus.current
+    val none = name == NO_LOCATION
+    androidx.compose.material3.Surface(
+        color = if (none) MaterialTheme.colorScheme.surfaceVariant else status.place,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(7.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            val fg = if (none) MaterialTheme.colorScheme.onSurfaceVariant else status.placeText
+            Text(name, color = fg, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(summary, color = fg, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/**
+ * One roll in two short lines: what is left, large, with a bar showing how much of the roll that is (orange when
+ * open); under the bar its size and date, and the end of the label ID. Tapping it shows its actions.
+ */
+@Composable
+private fun RollLine(item: Item, manySizes: Boolean, chosen: Boolean, onClick: () -> Unit) {
+    val status = LocalStatus.current
+    val share = if (item.qty > 0) (item.remaining / item.qty).toFloat().coerceIn(0f, 1f) else 1f
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            Format.qtyUnit(item.remaining, item.unit), style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.ExtraBold, modifier = Modifier.widthIn(min = 76.dp),
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(
+                Modifier.fillMaxWidth().height(7.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Box(
+                    Modifier.fillMaxWidth(share).height(7.dp)
+                        .background(if (item.isOpen) status.open else MaterialTheme.colorScheme.primary),
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    listOfNotNull(
+                        if (item.remaining < item.qty) "of ${Format.qty(item.qty)}" else "full",
+                        Format.size(item.size).takeIf { manySizes && it.isNotBlank() },
+                        item.pallet?.let { "Pallet $it" },
+                        Format.date(item.receivedAt),
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    item.id.substringAfterLast('-'), style = MonoStyle.copy(fontSize = MaterialTheme.typography.bodySmall.fontSize),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (item.isOpen) OpenBadge(true)
+        Text(if (chosen) "▲" else "⋮", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+    }
 }

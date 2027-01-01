@@ -227,5 +227,7 @@ Full size: the QR at the top right, as on other labels. ⇒ اندازه کام�
 Groups printed at this size ⇒ گروه‌هایی که با این اندازه چاپ می‌شوند
 Very small: if the phone struggles to scan, go up to 60%. ⇒ خیلی کوچک است: اگر گوشی سخت اسکن کرد، تا 60% بالا ببرید.
 Tap a roll for its actions ⇒ برای کارهای هر رول روی آن بزنید
+full ⇒ کامل
+of {} ⇒ از {}
 """
 }
