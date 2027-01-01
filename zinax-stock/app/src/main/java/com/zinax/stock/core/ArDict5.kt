@@ -241,7 +241,7 @@ Excel file ⇒ ملف إكسل
 The whole stock ⇒ المخزون بالكامل
 Text message ⇒ رسالة نصية
 Stock, and today's ship-outs and cuts ⇒ المخزون، وشحنات وقصّات اليوم
-Its history, and ship, cut or move it ⇒ سجلّه، وشحنه أو قصّه أو نقله
+History, ship, cut or move ⇒ سجلّه، وشحنه أو قصّه أو نقله
 My PIN and lock ⇒ رمزي والقفل
 Printer and labels ⇒ الطابعة والملصقات
 Label size ⇒ مقاس الملصق

@@ -29,8 +29,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -39,11 +39,16 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HomePictureTest {
-    @Test @Config(qualifiers = "w360dp-h736dp-xhdpi") fun emerald() = draw("home-emerald", AppTheme.EMERALD)
-    @Test @Config(qualifiers = "w360dp-h736dp-xhdpi") fun teal() = draw("home-teal", AppTheme.TEAL)
-    @Test @Config(qualifiers = "w360dp-h560dp-xhdpi") fun small_phone_scrolled() = draw("home-small-scrolled", AppTheme.EMERALD, scroll = 60)
+    /** One test for all: Compose stops redrawing in the second test of a process. */
+    @Test fun pictures() {
+        draw("home-emerald", AppTheme.EMERALD, "w380dp-h745dp-xhdpi")
+        draw("home-teal", AppTheme.TEAL, "w360dp-h736dp-xhdpi")
+        draw("home-small", AppTheme.EMERALD, "w360dp-h560dp-xhdpi")
+        draw("home-small-scrolled", AppTheme.EMERALD, "w360dp-h560dp-xhdpi", scroll = 70)
+    }
 
-    private fun draw(name: String, theme: AppTheme, scroll: Int = 0) {
+    private fun draw(name: String, theme: AppTheme, screen: String, scroll: Int = 0) {
+        RuntimeEnvironment.setQualifiers(screen)
         val app = ApplicationProvider.getApplicationContext<Application>()
         Graph.app = app
         Graph.prefs = Prefs(app).apply {

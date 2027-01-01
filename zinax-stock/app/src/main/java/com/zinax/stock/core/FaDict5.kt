@@ -245,7 +245,7 @@ Excel file ⇒ فایل اکسل
 The whole stock ⇒ کل موجودی
 Text message ⇒ پیام متنی
 Stock, and today's ship-outs and cuts ⇒ موجودی، و خروج‌ها و برش‌های امروز
-Its history, and ship, cut or move it ⇒ تاریخچه، خروج، برش یا جابه‌جایی آن
+History, ship, cut or move ⇒ تاریخچه، خروج، برش یا جابه‌جایی آن
 My PIN and lock ⇒ پین و قفل من
 Printer and labels ⇒ پرینتر و لیبل‌ها
 Label size ⇒ سایز لیبل

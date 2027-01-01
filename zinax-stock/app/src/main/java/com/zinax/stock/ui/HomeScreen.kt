@@ -374,7 +374,7 @@ private fun ScanCard(onClick: () -> Unit) {
             Icon(painterResource(R.drawable.lucide_scan_line), contentDescription = null, tint = Color.White, modifier = Modifier.size(40.dp))
             Column(Modifier.weight(1f)) {
                 Text("Scan a label", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Text("Its history, and ship, cut or move it", color = Color.White, fontSize = 15.sp, lineHeight = 20.sp)
+                Text("History, ship, cut or move", color = Color.White, fontSize = 15.sp, lineHeight = 20.sp)
             }
         }
     }
@@ -398,12 +398,12 @@ private fun PillButton(icon: Int, text: String, modifier: Modifier, onClick: () 
         color = scheme.surface, border = BorderStroke(1.dp, scheme.outline),
     ) {
         Row(
-            Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         ) {
             Icon(painterResource(icon), contentDescription = null, tint = look.buttonIcon, modifier = Modifier.size(21.dp))
-            Text(text, color = look.buttonText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, color = look.buttonText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
