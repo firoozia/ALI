@@ -4,11 +4,16 @@
  *
  * 1. Keep a full copy of the spreadsheet first: File > Make a copy (not backupNow, whose clean-up of old copies
  *    runs over the whole backup folder).
- * 2. Run snapshotItemsBefore: the Items tab is copied to "Items before" (only that new tab is written).
- * 3. Run previewItemNames: only the tab "Names check" is written; it lists what would happen, line by line.
- * 4. Run applyItemNames, then compareItemsBefore: the tab "Names compare" checks every roll by ID against
- *    "Items before" (amount, length, unit, status, place, reservation, shipment, pallet, weights, date, phone).
- *    applyItemNames can be run again: a second run finds nothing left to change and writes nothing but its report.
+ * 2. Project Settings > Script properties: add ZINAX_NAMES_SHEET with the ID of the spreadsheet this may change
+ *    (the long part of its address between /d/ and /edit). applyItemNames refuses to run on any other spreadsheet.
+ * 3. Run snapshotItemsBefore: Items and Movements are copied to "Items before" and "Movements before" (only those
+ *    two new tabs are written; it refuses if they are there already, so a baseline is never lost).
+ * 4. Run previewItemNames: only the tab "Names check" is written; it lists what would happen, line by line.
+ * 5. Run applyItemNames, then compareItemsBefore: the tab "Names compare" checks every roll by ID against
+ *    "Items before" (amount, length, unit, status, place, reservation, shipment, pallet, weights, date, phone),
+ *    that the old Movements rows are untouched, and that each renamed roll got exactly one EDIT row.
+ *    Writes go in this order: Groups, Movements, Items, Products. An EDIT row already in Movements is not added
+ *    again, so a run stopped half way leaves nothing that a second run would lose or double.
  *    Then:
  *    - Groups: Tools is added (saw blades and router bits move into it), Edge banding glue is renamed Glue
  *      (Jowat moves into it from Vacuum glue), Slide drawer is renamed Accessory. Emptied groups are hidden.
@@ -168,6 +173,12 @@ function previewItemNames() { return itemNames_(false); }
 
 /** Runs under the same lock as the phones' sync, so the two never write at the same time. */
 function applyItemNames() {
+  const id = SpreadsheetApp.getActive().getId();
+  const allowed = PropertiesService.getScriptProperties().getProperty('ZINAX_NAMES_SHEET');
+  if (allowed !== id) {
+    throw new Error('applyItemNames only runs on the spreadsheet named in the script property ZINAX_NAMES_SHEET. ' +
+      'This spreadsheet is ' + id + (allowed ? ', the property names another one.' : '; the property is not set.'));
+  }
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try { return itemNames_(true); } finally { lock.releaseLock(); }
@@ -351,9 +362,18 @@ function itemNames_(apply) {
     const groupsChanged = report.some(function (r) { return /GROUP$/.test(r[0]); });
     if (groupsChanged) gsh.getRange(2, 1, groups.length, G.length).setValues(groups);
     if (addGroups.length) { namesRoom_(gsh, gsh.getLastRow() + addGroups.length); gsh.getRange(gsh.getLastRow() + 1, 1, addGroups.length, G.length).setValues(addGroups); }
+    // Movements before Items: if the run stops between the two, the rolls still look unfixed, a second run
+    // fixes them, and the EDIT rows it finds already written are not added again.
+    const M = SHEETS.Movements, msh = sheet_('Movements');
+    const logged = {};
+    if (msh.getLastRow() > 1) {
+      msh.getRange(2, 1, msh.getLastRow() - 1, M.length).getValues().forEach(function (m) {
+        if (m[M.indexOf('Type')] === 'EDIT') logged[m[M.indexOf('ItemID')] + '|' + m[M.indexOf('Reference')]] = true;
+      });
+    }
+    const fresh = moves.filter(function (m) { return !logged[m[M.indexOf('ItemID')] + '|' + m[M.indexOf('Reference')]]; });
+    if (fresh.length) { namesRoom_(msh, msh.getLastRow() + fresh.length); addMoves_(fresh); }
     if (rolls) ish.getRange(2, 1, items.length, I.length).setValues(items);
-    if (moves.length) namesRoom_(sheet_('Movements'), sheet_('Movements').getLastRow() + moves.length);
-    addMoves_(moves);
     if (String(psh.getRange(1, NAME + 1).getValue()) !== 'Name') psh.getRange(1, NAME + 1, 1, 2).setValues([['Name', 'SKU']]).setFontWeight('bold');
     if (productsChanged) psh.getRange(2, 1, prods.length, width).setValues(prods);
     if (added.length) { namesRoom_(psh, psh.getLastRow() + added.length); psh.getRange(psh.getLastRow() + 1, 1, added.length, width).setValues(added); }
@@ -372,13 +392,20 @@ function itemNames_(apply) {
 
 // ---------- checking a run, roll by roll ----------
 
-/** Copies the Items tab to "Items before" (replacing an older one). Writes nothing else. */
+/**
+ * Copies Items and Movements to "Items before" and "Movements before". Writes nothing else. Refuses when either
+ * is there already, so a baseline taken before applyItemNames is never replaced by one taken after it:
+ * delete both tabs by hand to take a new one.
+ */
 function snapshotItemsBefore() {
   const ss = SpreadsheetApp.getActive();
-  const old = ss.getSheetByName('Items before');
-  if (old) ss.deleteSheet(old);
+  if (ss.getSheetByName('Items before') || ss.getSheetByName('Movements before')) {
+    throw new Error('"Items before" or "Movements before" is there already. Delete both by hand to take a new baseline.');
+  }
   sheet_('Items').copyTo(ss).setName('Items before');
-  Logger.log('Items before: ' + (ss.getSheetByName('Items before').getLastRow() - 1) + ' rows');
+  sheet_('Movements').copyTo(ss).setName('Movements before');
+  Logger.log('Items before: ' + (ss.getSheetByName('Items before').getLastRow() - 1) + ' rows · Movements before: ' +
+    (ss.getSheetByName('Movements before').getLastRow() - 1) + ' rows');
 }
 
 /**
@@ -400,7 +427,10 @@ function compareItemsBefore() {
     return m;
   };
   const B = index(before, 'before'), A = index(after, 'after');
+  const blank = function (list) { return list.filter(function (r) { return !String(r[0]).trim() && r.some(function (x) { return String(x).trim(); }); }).length; };
+  if (blank(before) !== blank(after)) rows.push(['ROWS WITHOUT ID', '', '', blank(before), blank(after)]);
   let same = 0, renamed = 0;
+  const renamedIds = {};
   Object.keys(B).forEach(function (id) {
     const b = B[id], a = A[id];
     if (!a) { rows.push(['MISSING AFTER', id, '', '', '']); return; }
@@ -412,11 +442,41 @@ function compareItemsBefore() {
       bad = true; rows.push(['CHANGED', id, col, String(b[k]), String(a[k])]);
     });
     if (!bad) { if (moved) renamed++; else same++; }
+    // a change of more than spaces must be logged (itemCheck_ ignores spaces at the ends, and so does the log)
+    if (moved && itemCheck_(b) !== itemCheck_(a)) renamedIds[id] = true;
   });
   Object.keys(A).forEach(function (id) { if (!B[id]) rows.push(['NEW AFTER', id, '', '', '']); });
-  const verdict = rows.length ? rows.length + ' problems' : 'OK: no amount, status, place or other field changed';
-  writeSummary_(ss, 'Names compare', 5, ['Problem', 'ID', 'Column', 'Before', 'After'], rows,
-    verdict + ' · ' + Object.keys(B).length + ' rolls before, ' + Object.keys(A).length + ' after · ' + renamed + ' renamed, ' + same + ' untouched');
-  Logger.log(verdict + ' · renamed ' + renamed + ' · untouched ' + same);
-  return { problems: rows.length, renamed: renamed, untouched: same };
+
+  // Movements: the old rows are untouched, the new ones are one EDIT per renamed roll and nothing else.
+  const M = SHEETS.Movements;
+  const mb = ss.getSheetByName('Movements before');
+  let added = 0;
+  if (!mb) rows.push(['NO BASELINE', 'Movements before', '', '', '']);
+  else {
+    const readM = function (sh) { const n = sh.getLastRow(); return n < 2 ? [] : sh.getRange(2, 1, n - 1, M.length).getValues(); };
+    const cell = function (x) { return x instanceof Date ? String(x.getTime()) : String(x); };
+    const oldM = readM(mb), newM = readAll_('Movements');
+    oldM.forEach(function (m, i) {
+      const n = newM[i];
+      if (!n || m.map(cell).join('\u0001') !== n.map(cell).join('\u0001')) rows.push(['MOVEMENT CHANGED', String(m[0]), 'row ' + (i + 2), String(m[M.indexOf('Type')]), n ? String(n[M.indexOf('Type')]) : 'missing']);
+    });
+    const edits = {};
+    newM.slice(oldM.length).forEach(function (m) {
+      added++;
+      const item = String(m[M.indexOf('ItemID')]), type = String(m[M.indexOf('Type')]);
+      if (type !== 'EDIT') rows.push(['MOVEMENT NOT EDIT', item, type, '', String(m[M.indexOf('Reference')])]);
+      else if (!renamedIds[item]) rows.push(['EDIT FOR ROLL NOT RENAMED', item, '', '', String(m[M.indexOf('Reference')])]);
+      edits[item] = (edits[item] || 0) + 1;
+    });
+    Object.keys(renamedIds).forEach(function (id) {
+      if (!edits[id]) rows.push(['EDIT MISSING', id, '', '', '']);
+      else if (edits[id] > 1) rows.push(['EDIT DOUBLED', id, '', '', edits[id] + ' rows']);
+    });
+  }
+  const verdict = rows.length ? rows.length + ' problems' : 'OK: no amount, status, place or other field changed; old movements untouched';
+  const summary = verdict + ' · ' + Object.keys(B).length + ' rolls before, ' + Object.keys(A).length + ' after · ' + renamed + ' renamed, ' +
+    same + ' untouched · ' + added + ' movements added, ' + Object.keys(renamedIds).length + ' expected';
+  writeSummary_(ss, 'Names compare', 5, ['Problem', 'ID', 'Column', 'Before', 'After'], rows, summary);
+  Logger.log(summary);
+  return { problems: rows.length, renamed: renamed, untouched: same, movementsAdded: added, editsExpected: Object.keys(renamedIds).length };
 }
