@@ -1,6 +1,5 @@
 package com.zinax.stock.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,7 +12,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,8 +27,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import com.zinax.stock.Graph
 import com.zinax.stock.core.Format
 import com.zinax.stock.core.LabelId
@@ -58,13 +54,12 @@ fun StockCountScreen(onBack: () -> Unit) {
     var scanned by remember { mutableStateOf(prefs.countScanned) }
     // Labels scanned that are not in stock here: what the phone knows about them (null = unknown label).
     val lookups = remember { mutableStateMapOf<String, Item?>() }
-    var keepScanning by remember { mutableStateOf(true) }
+    var scanning by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     var last by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var askPlace by remember { mutableStateOf<String?>(null) }
     var askFinish by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<List<Item>?>(null) }
-    val nextScan = remember { java.util.concurrent.atomic.AtomicReference<() -> Unit>() }
 
     val here = place.trim()
     val expected = inStock.filter { it.location.trim() == here }
@@ -82,41 +77,41 @@ fun StockCountScreen(onBack: () -> Unit) {
         if (prefs.countStarted == 0L) prefs.countStarted = System.currentTimeMillis()
     }
 
-    suspend fun handle(raw: String) {
+    suspend fun handle(raw: String): ScanFeedback {
         val id = LabelId.normalize(raw)
-        if (id.isEmpty()) return
-        if (id in scanned) { last = "$id · already counted" to false; return }
+        if (id in scanned) {
+            last = "$id · already counted" to false
+            return ScanFeedback(ScanKind.REPEAT, id, "already counted")
+        }
         val item = dao.item(id)
+        if (item == null && !LabelId.isValid(id)) return notOurLabel(raw)
         if (id !in expectedIds) lookups[id] = item
         save(scanned + id)
-        last = when {
-            id in expectedIds -> "$id · ${item?.code.orEmpty()} · ${item?.let { Format.qtyUnit(it.remaining, it.unit) }.orEmpty()}" to true
-            item == null -> "$id · not in this phone" to false
-            item.status != ItemStatus.IN_STOCK -> "$id · ${item.code} · recorded as ${if (item.status == ItemStatus.SHIPPED) "shipped" else "deleted"}" to false
-            else -> "$id · ${item.code} · recorded in ${item.location.ifBlank { NO_LOCATION }}" to false
+        val ok = id in expectedIds
+        val text = when {
+            ok -> "${item?.code.orEmpty()} · ${item?.let { Format.qtyUnit(it.remaining, it.unit) }.orEmpty()}"
+            item == null -> "not in this phone"
+            item.status != ItemStatus.IN_STOCK -> "${item.code} · recorded as ${if (item.status == ItemStatus.SHIPPED) "shipped" else "deleted"}"
+            else -> "${item.code} · recorded in ${item.location.ifBlank { NO_LOCATION }}"
+        }
+        last = "$id · $text" to ok
+        return ScanFeedback(if (ok) ScanKind.GOOD else ScanKind.BAD, id, text)
+    }
+
+    /** The same for a typed label; a code that gets no line on the page is told in a message. */
+    fun typedIn(v: String) {
+        typed = ""
+        if (v.isBlank()) return
+        scope.launch {
+            val r = handle(v)
+            if (!r.listed) snackbar.showSnackbar("${r.title} · ${r.text}")
         }
     }
 
-    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
-        val raw = result.contents ?: return@rememberLauncherForActivityResult
-        scope.launch {
-            handle(raw)
-            if (keepScanning) nextScan.get()?.invoke()
-        }
+    if (scanning) {
+        ContinuousScan("Counting $placeName", "Found ${found.size} of ${expected.size}", { handle(it) }) { scanning = false }
+        return
     }
-    val scan: () -> Unit = {
-        Graph.session.leaving()
-        try {
-            scanner.launch(
-                ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE, ScanOptions.CODE_128)
-                    .setPrompt("Counting $placeName · ${scanned.size} scanned · Back to stop")
-                    .setBeepEnabled(true).setOrientationLocked(false)
-            )
-        } catch (e: Exception) {
-            scope.launch { snackbar.showSnackbar("Could not open the camera: ${e.message ?: e.javaClass.simpleName}") }
-        }
-    }
-    nextScan.set(scan)
 
     fun extraItem(id: String): Item? = byId[id] ?: lookups[id]
 
@@ -153,26 +148,20 @@ fun StockCountScreen(onBack: () -> Unit) {
                 "$placeName: ${expected.size} packages in the app",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Keep scanning")
-                    Text(
-                        "Scan every label on the shelves of this place. Press Back on the camera to stop.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(checked = keepScanning, onCheckedChange = { keepScanning = it })
-            }
-            Button(onClick = scan, modifier = Modifier.fillMaxWidth()) { Text("Scan labels") }
+            Text(
+                "The camera stays open: point it at one label after another, then tap Done.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(onClick = { scanning = true }, modifier = Modifier.fillMaxWidth()) { Text("Scan labels") }
             OutlinedTextField(
                 value = typed,
-                onValueChange = { v -> if (v.endsWith("\n")) { scope.launch { handle(v) }; typed = "" } else typed = v },
+                onValueChange = { v -> if (v.endsWith("\n")) typedIn(v) else typed = v },
                 label = { Text("Or type the label ID") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { val v = typed; typed = ""; scope.launch { handle(v) } }),
+                keyboardActions = KeyboardActions(onDone = { typedIn(typed) }),
             )
             last?.let { (text, ok) ->
                 Text(text, style = MaterialTheme.typography.bodySmall, color = if (ok) status.ok else status.bad)

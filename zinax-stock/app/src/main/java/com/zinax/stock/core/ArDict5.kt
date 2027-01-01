@@ -79,18 +79,15 @@ Bad request ⇒ طلب غير صالح
 Receive by scan ⇒ الاستلام بالمسح
 No supplier-labelled list yet. Import the carton labels file with Import list first, then wait for it to sync to the other phones. ⇒ لا توجد قائمة بملصقات المورّد بعد. استورد ملف ملصقات الكراتين عبر Import list أولاً ثم انتظر مزامنتها مع الهواتف الأخرى.
 {} of {} cartons received ⇒ {1} من {2} كرتون تم استلامها
-The camera opens again after each carton. Press Back on the camera to stop. ⇒ تُفتح الكاميرا مجدداً بعد كل كرتون. اضغط Back في الكاميرا للإيقاف.
 Scan cartons ⇒ مسح الكراتين
 Not in any imported list. Check the list was imported and synced. ⇒ غير موجود في أي قائمة مستوردة. تأكد من استيراد القائمة ومزامنتها.
 already received ⇒ تم استلامه سابقاً
 Hide cartons not received ⇒ إخفاء الكراتين غير المستلمة
 Show {} cartons not received ⇒ عرض {} كرتون غير مستلمة
-Receiving · {} scanned · Back to stop ⇒ جارٍ الاستلام · {1} تم مسحها · للإيقاف Back
 Count ⇒ جرد
 Stock count ⇒ جرد المخزون
 Place to count ⇒ مكان الجرد
 {}: {} packages in the app ⇒ {1}: {2} طرد في التطبيق
-Scan every label on the shelves of this place. Press Back on the camera to stop. ⇒ امسح كل ملصق على رفوف هذا المكان. اضغط Back في الكاميرا للإيقاف.
 Scan labels ⇒ مسح الملصقات
 already counted ⇒ تم عدّه سابقاً
 not in this phone ⇒ غير موجود في هذا الهاتف
@@ -114,7 +111,6 @@ Send the result first if you need it. The scanned list will be cleared. ⇒ أر
 Finish ⇒ إنهاء
 Remove {} missing ⇒ حذف {} مفقود
 Use this only for packages that are really gone. They leave stock and stay in the Items tab of the sheet marked VOID. ⇒ استخدمه فقط للطرود المفقودة فعلاً. تخرج من المخزون وتبقى في ورقة Items بعلامة VOID.
-Counting {} · {} scanned · Back to stop ⇒ جارٍ جرد {1} · {2} تم مسحها · للإيقاف Back
 History ⇒ السجل
 Shipped out ⇒ تم الشحن
 Left ⇒ المتبقي
@@ -298,5 +294,16 @@ Scan next ⇒ المسح التالي
 Details ⇒ التفاصيل
 Emerald ⇒ زمردي
 Teal ⇒ فيروزي
+The camera stays open: point it at one label after another, then tap Done. ⇒ تبقى الكاميرا مفتوحة: وجّهها إلى الملصقات واحدًا تلو الآخر ثم اضغط «تم».
+Moving to {} ⇒ النقل إلى {}
+Counting {} ⇒ جرد {}
+Receiving ⇒ جارٍ الاستلام
+{} moved ⇒ تم نقل {}
+Done ⇒ تم
+Light ⇒ الضوء
+Not a Zinax label ⇒ ليس ملصق زيناكس
+Point at one label after another ⇒ وجّه الكاميرا إلى ملصق تلو الآخر
+Allow the camera so the app can scan labels. ⇒ اسمح بالكاميرا ليتمكن التطبيق من مسح الملصقات.
+Allow camera ⇒ السماح بالكاميرا
 """
 }

@@ -83,18 +83,15 @@ Delete {} ⇒ حذف {}
 Receive by scan ⇒ ورود با اسکن
 No supplier-labelled list yet. Import the carton labels file with Import list first, then wait for it to sync to the other phones. ⇒ هنوز لیستی با لیبل تأمین‌کننده نیست. ابتدا فایل لیبل کارتن‌ها را با Import list وارد کنید و منتظر همگام‌سازی با گوشی‌های دیگر بمانید.
 {} of {} cartons received ⇒ {1} از {2} کارتن دریافت شد
-The camera opens again after each carton. Press Back on the camera to stop. ⇒ پس از هر کارتن دوربین دوباره باز می‌شود. برای توقف، در دوربین Back را بزنید.
 Scan cartons ⇒ اسکن کارتن‌ها
 Not in any imported list. Check the list was imported and synced. ⇒ در هیچ لیست واردشده‌ای نیست. بررسی کنید لیست وارد و همگام شده باشد.
 already received ⇒ قبلاً دریافت شده
 Hide cartons not received ⇒ پنهان کردن کارتن‌های دریافت‌نشده
 Show {} cartons not received ⇒ نمایش {} کارتن دریافت‌نشده
-Receiving · {} scanned · Back to stop ⇒ در حال دریافت · {1} اسکن شد · برای توقف Back
 Count ⇒ شمارش
 Stock count ⇒ انبارگردانی
 Place to count ⇒ مکان شمارش
 {}: {} packages in the app ⇒ {1}: {2} بسته در اپ
-Scan every label on the shelves of this place. Press Back on the camera to stop. ⇒ همه لیبل‌های قفسه‌های این مکان را اسکن کنید. برای توقف، در دوربین Back را بزنید.
 Scan labels ⇒ اسکن لیبل‌ها
 already counted ⇒ قبلاً شمرده شده
 not in this phone ⇒ در این گوشی نیست
@@ -118,7 +115,6 @@ Send the result first if you need it. The scanned list will be cleared. ⇒ اگ
 Finish ⇒ پایان
 Remove {} missing ⇒ حذف {} گمشده
 Use this only for packages that are really gone. They leave stock and stay in the Items tab of the sheet marked VOID. ⇒ فقط برای بسته‌هایی که واقعاً نیستند. از موجودی خارج می‌شوند و در برگه Items شیت با علامت VOID می‌مانند.
-Counting {} · {} scanned · Back to stop ⇒ در حال شمارش {1} · {2} اسکن شد · برای توقف Back
 History ⇒ تاریخچه
 Shipped out ⇒ خارج شد
 Left ⇒ باقی‌مانده
@@ -302,5 +298,16 @@ Scan next ⇒ اسکن بعدی
 Details ⇒ جزئیات
 Emerald ⇒ زمردی
 Teal ⇒ فیروزه‌ای
+The camera stays open: point it at one label after another, then tap Done. ⇒ دوربین باز می‌ماند: آن را روی لیبل‌ها یکی پس از دیگری بگیرید و بعد «تمام» را بزنید.
+Moving to {} ⇒ انتقال به {}
+Counting {} ⇒ شمارش {}
+Receiving ⇒ ورود کالا
+{} moved ⇒ {} منتقل شد
+Done ⇒ تمام
+Light ⇒ چراغ
+Not a Zinax label ⇒ لیبل زیناکس نیست
+Point at one label after another ⇒ لیبل‌ها را یکی پس از دیگری جلوی دوربین بگیرید
+Allow the camera so the app can scan labels. ⇒ دسترسی دوربین را بدهید تا برنامه لیبل‌ها را اسکن کند.
+Allow camera ⇒ اجازه‌ی دوربین
 """
 }

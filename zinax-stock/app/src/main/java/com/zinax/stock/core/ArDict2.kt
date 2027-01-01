@@ -179,8 +179,6 @@ Not in this phone. Sync and scan again. ⇒ غير موجود على هذا ال
 already in {} ⇒ موجود أصلاً في {}
 from {} ⇒ من {}
 Move to ⇒ النقل إلى
-Keep scanning ⇒ متابعة المسح
-The camera opens again after each roll. Press Back on the camera to stop. ⇒ تفتح الكاميرا من جديد بعد كل رول. اضغط رجوع على الكاميرا للتوقف.
 Choose where to move first ⇒ اختر وجهة النقل أولاً
 Scan rolls to move to {} ⇒ امسح الرولات لنقلها إلى {}
 Or type the label ID ⇒ أو اكتب رقم الملصق

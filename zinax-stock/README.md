@@ -204,3 +204,12 @@ Apps Script logic test: `node apps-script/test.js apps-script/Code.gs`
   - **Appearance and language** و **Daily stock reminder**
   - فقط ادمین: **Products and groups**، **Places** (قبلاً Locations)، **Cutting and customers**، **Users and security**، **Google Sheet and phones** (آدرس شیت، فهرست گوشی‌ها، حرف این گوشی)
 - **Send stock list** در صفحه اصلی می‌پرسد فایل اکسل باشد یا پیام متنی.
+
+## اسکن پیوسته (نسخه 2.21.0)
+
+در **Move by scan**، **Receive by scan** و **Stock count** دوربین باز می‌ماند: لیبل‌ها را یکی پس از دیگری جلوی آن بگیرید و آخر کار **Done** را بزنید.
+
+- نتیجه هر اسکن زیر دوربین می‌آید: سبز (انجام شد)، نارنجی (تکراری، یا از قبل در همان محل)، قرمز (مشکل)، هر کدام با صدای خودش.
+- لیبلی که جلوی دوربین بماند فقط یک بار حساب می‌شود. اگر 2 ثانیه از دید دوربین خارج شود، دوباره خوانده می‌شود.
+- بارکد دیگری روی کارتن (بارکد سازنده) در فهرست نمی‌آید و «Not a Zinax label» نشان داده می‌شود.
+- دکمه چراغ بالای صفحه برای قفسه‌های تاریک است.

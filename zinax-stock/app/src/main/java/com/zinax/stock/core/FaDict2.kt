@@ -179,8 +179,6 @@ Not in this phone. Sync and scan again. ⇒ روی این گوشی نیست. ه�
 already in {} ⇒ از قبل در {}
 from {} ⇒ از {}
 Move to ⇒ جابه‌جایی به
-Keep scanning ⇒ ادامه‌ی اسکن
-The camera opens again after each roll. Press Back on the camera to stop. ⇒ دوربین بعد از هر رول دوباره باز می‌شود. برای توقف روی دوربین Back بزنید.
 Choose where to move first ⇒ اول مقصد جابه‌جایی را انتخاب کنید
 Scan rolls to move to {} ⇒ رول‌ها را اسکن کنید تا به {} بروند
 Or type the label ID ⇒ یا شناسه‌ی لیبل را تایپ کنید
