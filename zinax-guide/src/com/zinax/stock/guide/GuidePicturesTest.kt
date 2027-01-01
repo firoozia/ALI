@@ -148,7 +148,7 @@ class GuidePicturesTest {
         Graph.prefs.updateName = "2.23.0"
         Graph.prefs.updateCode = 999
         Graph.prefs.updateUrl = "https://github.com/"
-        scene("home-alerts", 900) { HomeScreen(rememberNavController()) }
+        scene("home-alerts", 960) { HomeScreen(rememberNavController()) }
         Graph.prefs.updateCode = 0
         Graph.prefs.devicesJson = phones
         Graph.session.login(omar)
@@ -510,7 +510,10 @@ class GuidePicturesTest {
                 n.config.getOrNull(SemanticsActions.OnClick) != null && texts(n).let { if (exact) it == text else text in it }
             }
             var hits = hits()
-            repeat(15) { if (hits.isEmpty()) { settle(); hits = hits() } }
+            repeat(10) {
+                // Drawing lays out a list that got its rows after the page opened.
+                if (hits.isEmpty()) { main.draw(Canvas(Bitmap.createBitmap(main.width, main.height, Bitmap.Config.ARGB_8888))); settle(); hits = hits() }
+            }
             val n = (if (last) hits.lastOrNull() else hits.firstOrNull())
                 ?: error("no button \"$text\" among: " + nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null }.joinToString(" / ") { texts(it).take(50) })
             n.config.getOrNull(SemanticsActions.OnClick)!!.action!!.invoke()
