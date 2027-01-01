@@ -65,6 +65,8 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
     var cat by remember { mutableStateOf<Category?>(null) }
     var openOnly by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<String?>(null) }
+    // The roll whose actions are shown, inside the open card.
+    var roll by remember { mutableStateOf<String?>(null) }
     var moving by remember { mutableStateOf<MoveTarget?>(null) }
     var deleting by remember { mutableStateOf<MoveTarget?>(null) }
     var editing by remember { mutableStateOf<List<Item>?>(null) }
@@ -195,45 +197,70 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
                                 deleting = MoveTarget("Delete all ${list.size} of ${first.code}?", list.map { it.id }, "")
                             }) { Text("Delete all ${list.size}", color = LocalStatus.current.bad) }
                         }
+                        Text(
+                            "Tap a roll for its actions", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp),
+                        )
                         // Open rolls first, the least left on top because they are used up first; then full ones by date.
                         list.sortedWith(compareByDescending<Item> { it.isOpen }.thenBy { if (it.isOpen) it.remaining else 0.0 }.thenBy { it.receivedAt })
                             .forEach { item ->
                             HorizontalDivider()
                             val status = LocalStatus.current
+                            val chosen = roll == item.id
                             val rowMod = if (item.isOpen) {
                                 Modifier.fillMaxWidth()
                                     .background(status.open.copy(alpha = 0.22f))
                                     .drawBehind { drawRect(status.open, size = Size(4.dp.toPx(), size.height)) }
-                                    .padding(start = 10.dp, top = 4.dp, bottom = 2.dp)
-                            } else Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp)
-                            Column(rowMod) {
+                                    .clickable { roll = if (chosen) null else item.id }
+                                    .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+                            } else {
+                                Modifier.fillMaxWidth()
+                                    .clickable { roll = if (chosen) null else item.id }
+                                    .padding(start = 2.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+                            }
+                            // One roll: what is left first and large, then size, pallet and date, then the label ID.
+                            // Its actions show only when the roll is tapped, so the list stays easy to read.
+                            Column(rowMod, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(item.id, style = MonoStyle, fontWeight = FontWeight.Medium)
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
-                                            listOfNotNull(
-                                                Format.qtyUnit(item.remaining, item.unit) + if (item.remaining < item.qty) " of ${Format.qty(item.qty)}" else "",
-                                                Format.size(item.size).takeIf { sz -> manySizes && sz.isNotBlank() },
-                                                item.pallet?.let { "Pallet $it" },
-                                                Format.date(item.receivedAt),
-                                            ).joinToString(" · "),
-                                            style = if (item.isOpen) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
-                                            fontWeight = if (item.isOpen) FontWeight.SemiBold else null,
-                                            color = if (item.isOpen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            Format.qtyUnit(item.remaining, item.unit) + if (item.remaining < item.qty) " of ${Format.qty(item.qty)}" else "",
+                                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                         )
+                                        listOfNotNull(
+                                            Format.size(item.size).takeIf { sz -> manySizes && sz.isNotBlank() },
+                                            item.pallet?.let { "Pallet $it" },
+                                            Format.date(item.receivedAt),
+                                        ).joinToString(" · ").takeIf { it.isNotBlank() }?.let { line ->
+                                            Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                        }
+                                        Text(item.id, style = MonoStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         if (item.isOpen) OpenBadge(true)
                                         LocationBadge(item.location)
                                     }
+                                    Text(
+                                        if (chosen) "▲" else "▼", color = MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
                                 }
                                 if (item.reservedFor.isNotBlank()) {
                                     Text(
                                         "Reserved for ${item.reservedFor}", color = status.warn, fontWeight = FontWeight.SemiBold,
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.bodyMedium,
                                     )
                                 }
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                                if (item.id in waiting) {
+                                    Text("Waiting for admin", style = MaterialTheme.typography.labelMedium, color = status.warn)
+                                }
+                                if (chosen) androidx.compose.material3.Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(0.dp), modifier = Modifier.padding(4.dp)) {
                                     RowAction("Move") { moving = MoveTarget("Move ${item.id}", listOf(item.id), item.location) }
                                     RowAction("Reprint") { Graph.printQueue.print(listOf(item), item.id) }
                                     RowAction("History") { onHistory(item.id) }
@@ -245,14 +272,10 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
                                     if (item.isOpen) {
                                         RowAction("Remainder") { Graph.printQueue.printLabels(listOf(LabelSpec.Remainder(item)), "remainder ${item.id}") }
                                     }
-                                    if (item.id in waiting) {
-                                        Text(
-                                            "Waiting for admin", style = MaterialTheme.typography.labelMedium, color = status.warn,
-                                            modifier = Modifier.padding(horizontal = 8.dp).align(Alignment.CenterVertically),
-                                        )
-                                    } else {
+                                    if (item.id !in waiting) {
                                         RowAction("Delete", color = status.bad) { deleting = MoveTarget("Delete ${item.id}?", listOf(item.id), "") }
                                     }
+                                }
                                 }
                             }
                         }

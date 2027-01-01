@@ -222,5 +222,6 @@ Full size: the label fills the paper. ⇒ الحجم الكامل: الملصق 
 {}%: printed area {}, in the middle of the {} × {} mm paper. ⇒ {1}%: مساحة الطباعة {2}، في وسط ورقة {3} × {4} مم.
 Groups printed at this size ⇒ المجموعات التي تُطبع بهذا الحجم
 Very small: if the phone struggles to scan, go up to 55%. ⇒ صغير جداً: إذا صعب المسح على الهاتف، ارفعه إلى 55%.
+Tap a roll for its actions ⇒ اضغط على اللفة لإظهار إجراءاتها
 """
 }

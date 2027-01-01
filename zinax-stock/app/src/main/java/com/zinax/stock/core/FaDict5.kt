@@ -226,5 +226,6 @@ Full size: the label fills the paper. ⇒ اندازه کامل: لیبل کل �
 {}%: printed area {}, in the middle of the {} × {} mm paper. ⇒ {1}%: محدوده چاپ {2}، در وسط کاغذ {3} × {4} میلی‌متری.
 Groups printed at this size ⇒ گروه‌هایی که با این اندازه چاپ می‌شوند
 Very small: if the phone struggles to scan, go up to 55%. ⇒ خیلی کوچک است: اگر گوشی سخت اسکن کرد، تا 55% بالا ببرید.
+Tap a roll for its actions ⇒ برای کارهای هر رول روی آن بزنید
 """
 }

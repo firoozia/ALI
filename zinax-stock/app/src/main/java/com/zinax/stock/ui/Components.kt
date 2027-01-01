@@ -130,7 +130,7 @@ fun Pill(text: String, color: Color, soft: Color) {
 }
 
 /** Codes up to this many characters fit the code column of [CodeRow]; longer ones go on a line of their own. */
-private const val CODE_COLUMN_CHARS = 6
+private const val CODE_COLUMN_CHARS = 4
 
 /** Big code on the left, details in the middle, an action on the right. */
 @Composable
@@ -143,7 +143,7 @@ fun CodeRow(
     /** Part of [title] drawn in the orange "open" colours, e.g. "2 open". */
     highlight: String? = null,
 ) {
-    // A long code (SLIDE DRAWERS, EDGE BANDING GLUE) gets a line of its own over the rest, whole, instead of
+    // A long code (EB 1802, SLIDE DRAWERS, EDGE BANDING GLUE) gets a line of its own over the rest, whole, instead of
     // being cut off in the narrow code column.
     val long = code.length > CODE_COLUMN_CHARS
     Column {
