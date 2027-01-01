@@ -11,6 +11,7 @@
  *    - Products tab: every item of the list gets its Name and SKU (columns M and N), under the same code and
  *      size as its rolls; missing ones are added; catalog rows that doubled one are hidden.
  *    Every change to a roll is logged in Movements as EDIT, and the phones pick everything up on their next sync.
+ *    A roll's amount and status are never changed; one whose status and amount disagree is listed as CHECK STATUS.
  */
 
 // Group ID, Code, Size (as the rolls carry them in Zinax), Unit, Name, SKU.
@@ -225,9 +226,17 @@ function itemNames_(apply) {
     const k = [cat, code, size, newCat, newCode, newSize].join('|');
     fixCount[k] = (fixCount[k] || 0) + 1;
     rolls++;
+    // Only group, code and size change here. stampItem_ would also turn IN_STOCK with nothing left into SHIPPED
+    // (and the other way round); such a row is kept as it is and listed, for a person to look at.
+    const status = r[I.indexOf('Status')], left = Number(r[I.indexOf('Remaining')]) || 0;
+    if ((status === 'IN_STOCK' && left <= 0) || (status === 'SHIPPED' && left > 0)) {
+      note('CHECK STATUS', newCat, newCode, newSize, '', '', String(r[0]), status + ' with ' + left + ' left: status and amount left as they are');
+    }
     if (!apply) return;
     r[1] = newCat; r[2] = newCode; r[3] = newSize;
     stampItem_(r, ids, now);
+    r[I.indexOf('Status')] = status;
+    r[I.indexOf('Check')] = itemCheck_(r);
     editMoves_(before, r, now).forEach(function (m) { moves.push(m); });
   });
   Object.keys(fixCount).forEach(function (k) {
@@ -329,7 +338,7 @@ function itemNames_(apply) {
     bump_();
     stockSheet_();
   }
-  const order = ['ADD GROUP', 'RENAME GROUP', 'HIDE GROUP', 'FIX ROLLS', 'NAME + FIX', 'NAME', 'ADD', 'HIDE DOUBLE', 'IN STOCK, NOT IN LIST'];
+  const order = ['CHECK STATUS', 'ADD GROUP', 'RENAME GROUP', 'HIDE GROUP', 'FIX ROLLS', 'NAME + FIX', 'NAME', 'ADD', 'HIDE DOUBLE', 'IN STOCK, NOT IN LIST'];
   const rank = function (s) { const i = order.indexOf(s.replace(/^WILL /, '')); return i < 0 ? 99 : i; };
   report.sort(function (a, b) { return rank(a[0]) - rank(b[0]); });
   writeSummary_(ss, 'Names check', 4, ['Status', 'Group', 'Code', 'Size', 'Name', 'SKU', 'Where', 'Note'], report,
