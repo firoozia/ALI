@@ -134,7 +134,7 @@ class SheetsSync(
 
     /**
      * Before an admin approves or rejects request [id]: brings in the latest changes, so an answer given on another
-     * phone is known here, and holds the request for this phone for a few minutes. Throws when that is not possible.
+     * phone is known here, and holds the request for this phone until it is answered. Throws when that is not possible.
      */
     suspend fun beforeDecision(id: String) {
         if (!prefs.syncConfigured) return
@@ -158,6 +158,16 @@ class SheetsSync(
         if (res.optBoolean("granted", true)) return
         val by = res.optString("decidedBy")
         throw IOException(if (by.isEmpty()) "Another admin is answering this request now" else "Already ${res.optString("status").lowercase()} by $by")
+    }
+
+    /** Gives request [id] back after [beforeDecision] when it could not be done here, so another admin can answer it. */
+    suspend fun releaseDecision(id: String) {
+        if (!prefs.syncConfigured) return
+        post(
+            prefs.webAppUrl,
+            JSONObject().put("action", "claim").put("token", prefs.token).put("id", id).put("release", true)
+                .put("phone", prefs.phoneId).put("device", prefs.deviceCode).toString(),
+        )
     }
 
     /** Checks the admin code shown in the Apps Script log. Throws with the reason when it is wrong. */

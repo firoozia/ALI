@@ -33,7 +33,7 @@ const STOCK_BY_SIZE_DEFAULTS = ['G_TOOLS', 'G_SLIDE_DRAWER'];
 const SHEETS = {
   Items: ['ID', 'Category', 'Code', 'Size', 'Qty', 'Remaining', 'Unit', 'Status', 'Shipment', 'Pallet', 'NetKg', 'GrossKg',
           'ReceivedAt', 'Location', 'Device', 'UpdatedAt', 'ServerAt', 'ShipmentId', 'ReservedFor', 'Check',
-          // Applied: the last Movements already counted in Remaining (see applyItems_). Filled by this script.
+          // Applied: Movements counted in Remaining by the last sync (see applyItems_). Filled by this script.
           'Applied'],
   Movements: ['ID', 'ItemID', 'Type', 'Qty', 'Unit', 'Code', 'Size', 'Reference', 'At', 'Device', 'ServerAt', 'User',
               'Customer', 'Invoice'],
@@ -274,6 +274,7 @@ const MORE_TAKEN = 'More was taken than was left';
  *
  * Items is written before Movements, and Applied names the movements counted in it. If the script stops between
  * the two, the phone sends the same movements again and they are logged without being counted twice.
+ * Names here must not repeat one in Names.gs: both files share one project.
  */
 function applyItems_(req, now, shipmentNames) {
   const sent = req.items || [];
@@ -300,6 +301,11 @@ function applyItems_(req, now, shipmentNames) {
   const index = {};
   data.forEach(function (r, n) { index[String(r[0])] = n; });
   const known = historyOf_(log, touched, moves);
+  // Undoing a cut makes a new roll, sent along with no movement saying where it came from. App versions before
+  // 2.6.0 put the metres back on the roll itself and send no new one. (Versions before 2.15.0 do not say which they are.)
+  const backOnRoll = !req.appVersion && !sent.some(function (i) {
+    return index[String(i.id)] === undefined && !(movesOf[String(i.id)] || []).some(function (m) { return ['IN', 'SPLIT_IN', 'RETURN'].indexOf(m.type) >= 0; });
+  });
   const corrections = [];
   const changed = [];
 
@@ -314,7 +320,7 @@ function applyItems_(req, now, shipmentNames) {
       const row = [i.id, i.category, i.code, i.size, i.qty, i.remaining, i.unit, i.status, shipmentNames[i.shipmentId] || '',
         i.pallet || '', blank_(i.netKg), blank_(i.grossKg), date_(i.receivedAt), i.location || '', i.device,
         again ? Math.max(Number(i.updatedAt) || 0, (Number(data[n][C('UpdatedAt')]) || 0) + 1) : i.updatedAt,
-        now, i.shipmentId || '', i.reservedFor || '', '', applied_('', mine)];
+        now, i.shipmentId || '', i.reservedFor || '', '', applied_('', mine, logged)];
       if (again) data[n] = withCheck_(row);
       else { index[id] = data.length; data.push(withCheck_(row)); }
       changed.push(index[id]);
@@ -323,7 +329,7 @@ function applyItems_(req, now, shipmentNames) {
     const r = data[n];
     const past = known[id];
     const counted = String(r[APPLIED] || '').split(' ');
-    const fresh = mine.filter(function (m) { return counted.indexOf(shortId_(m.id)) < 0; });
+    const fresh = mine.filter(function (m) { return counted.indexOf(String(m.id)) < 0; });
     const qty = Number(r[C('Qty')]) || 0;
     let left = Number(r[LEFT]) || 0;
     let over = 0;
@@ -340,14 +346,14 @@ function applyItems_(req, now, shipmentNames) {
         if (left > 0) { r[STATUS] = 'VOID'; left = 0; amount = true; }
         return;
       }
-      const change = change_(m, qty, known);
+      const change = change_(m, qty, known, backOnRoll && i && (Number(i.updatedAt) || 0) >= at);
       if (!change) return;
       amount = true;
       left += change;
       if (left > qty && change > 0) left = qty;
       if (left < 1e-6) { if (left < -1e-6) over -= left; left = 0; }
       if (m.type !== 'OUT' && m.type !== 'CUT') return;
-      if (nameKey_(r[C('ReservedFor')]) === nameKey_(m.customer)) r[C('ReservedFor')] = '';
+      if (customerNameKey_(r[C('ReservedFor')]) === customerNameKey_(m.customer)) r[C('ReservedFor')] = '';
     });
     if (amount) {
       r[LEFT] = Math.round(left * 1e6) / 1e6;
@@ -362,9 +368,16 @@ function applyItems_(req, now, shipmentNames) {
       }
     }
     if (r[STATUS] !== 'IN_STOCK') r[C('ReservedFor')] = '';
+    r[APPLIED] = applied_(r[APPLIED], fresh, logged);
     // Two phones took more than there was: the difference goes in the log, so it can be seen in the label's history.
-    if (over > 1e-6) corrections.push(sheetMove_(r, 'ADJUST', Math.round(over * 1e6) / 1e6, MORE_TAKEN, now));
-    r[APPLIED] = applied_(r[APPLIED], fresh);
+    // Applied keeps it too ("over-<movement>=20"), so it is still logged when the script stops before the log is written.
+    if (over > 1e-6) r[APPLIED] += ' over-' + fresh[fresh.length - 1].id + '=' + Math.round(over * 1e6) / 1e6;
+    r[APPLIED].split(' ').forEach(function (a) {
+      if (a.indexOf('over-') !== 0) return;
+      const row = sheetMove_(r, 'ADJUST', Number(a.split('=')[1]), MORE_TAKEN, now);
+      row[0] = a.split('=')[0];
+      corrections.push(row);
+    });
     // Never older than any phone's copy, so every phone takes the corrected row.
     r[C('UpdatedAt')] = Math.max((Number(r[C('UpdatedAt')]) || 0) + (i ? 0 : 1), i ? Number(i.updatedAt) || 0 : 0);
     r[C('ServerAt')] = now;
@@ -379,8 +392,11 @@ function applyItems_(req, now, shipmentNames) {
   }).concat(corrections));
 }
 
-/** How much movement [m] adds to (or takes off) the package it names, which holds [qty] when full. */
-function change_(m, qty, known) {
+/**
+ * How much movement [m] adds to (or takes off) the package it names, which holds [qty] when full. [backOnRoll]:
+ * undoing a cut put the metres back on the roll itself (an old app version).
+ */
+function change_(m, qty, known, backOnRoll) {
   const q = Number(m.qty) || 0;
   if (TAKES.indexOf(m.type) >= 0) return -q;
   // On a package the sheet already has, a return is always the whole package coming back on its own label.
@@ -388,6 +404,7 @@ function change_(m, qty, known) {
   if (m.type !== 'UNDO') return 0;
   const was = known.undone[String(m.reference)];
   if (!was || was.by !== String(m.id)) return 0;
+  if (backOnRoll) return q;
   // A cut, or part of a roll shipped out, came back as a new roll with its own label.
   return was.type === 'CUT' || (was.type === 'OUT' && was.qty < qty - 1e-6) ? 0 : q;
 }
@@ -423,27 +440,34 @@ function historyOf_(log, ids, moves) {
 }
 
 function movesPlace_(m) { return m.type === 'MOVE' || m.type === 'RETURN'; }
-function shortId_(id) { return String(id).slice(0, 8); }
-function nameKey_(v) { return String(v || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+function customerNameKey_(v) { return String(v || '').trim().toLowerCase().replace(/\s+/g, ' '); }
 
-/** The Applied cell after [moves]: the latest 20 are enough, a phone resends only what it has just sent. */
-function applied_(before, moves) {
-  return String(before || '').split(' ').filter(String).concat(moves.map(function (m) { return shortId_(m.id); })).slice(-20).join(' ');
+/** The Applied cell after [moves]: what is counted in the row and was not in the log when this sync began. */
+function applied_(before, moves, logged) {
+  return String(before || '').split(' ').filter(function (a) { return a && !logged[a.split('=')[0]]; })
+    .concat(moves.map(function (m) { return String(m.id); })).join(' ');
 }
 
+// How long a request stays with the phone that is answering it. It normally ends at once, with the answer.
+const CLAIM_SECONDS = 3600;
+
 /**
- * Before an admin answers a request, their phone asks for it here. One phone gets it for five minutes, so two
- * admins on two phones cannot both carry it out.
+ * Before an admin answers a request, their phone asks for it here and gets it for an hour, so two admins on two
+ * phones cannot both carry it out. [req.release] gives it back when the phone could not do it.
  */
 function claim_(req) {
   const id = String(req.id || '');
-  const row = readAll_('Requests').filter(function (r) { return String(r[0]) === id; })[0];
-  if (row && row[8] && row[8] !== 'PENDING') return { ok: true, granted: false, status: String(row[8]), decidedBy: String(row[9] || '') };
   const cache = CacheService.getScriptCache();
   const holder = cache.get('claim_' + id);
   const phone = String(req.phone || req.device || '');
+  if (req.release) {
+    if (holder === phone) cache.remove('claim_' + id);
+    return { ok: true };
+  }
+  const row = readAll_('Requests').filter(function (r) { return String(r[0]) === id; })[0];
+  if (row && row[8] && row[8] !== 'PENDING') return { ok: true, granted: false, status: String(row[8]), decidedBy: String(row[9] || '') };
   if (holder && holder !== phone) return { ok: true, granted: false, status: 'PENDING' };
-  cache.put('claim_' + id, phone, 300);
+  cache.put('claim_' + id, phone, CLAIM_SECONDS);
   return { ok: true, granted: true, status: 'PENDING' };
 }
 

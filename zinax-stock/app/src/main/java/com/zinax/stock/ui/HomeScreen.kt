@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -46,7 +45,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -54,6 +57,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -188,7 +192,7 @@ fun HomeScreen(nav: NavController) {
                 GradientHeader(look.header, { now(Color.White) }, syncNow, onLock = { Graph.session.lock() }, onSettings = { nav.navigate(Routes.settings()) })
             }
             Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = if (emerald) 12.dp else 2.dp, bottom = 12.dp),
+                Modifier.weight(1f).fadeTop(MaterialTheme.colorScheme.background, if (emerald) 12.dp else 0.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = if (emerald) 12.dp else 2.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (!emerald) now(MaterialTheme.colorScheme.onSurfaceVariant)
@@ -284,16 +288,26 @@ fun HomeScreen(nav: NavController) {
     )
 }
 
+/** Lets a scrolled page fade out under the header instead of being cut off straight, green card against green header. */
+private fun Modifier.fadeTop(page: Color, height: Dp): Modifier = drawWithContent {
+    drawContent()
+    if (height > 0.dp) drawRect(Brush.verticalGradient(listOf(page, page.copy(alpha = 0f)), endY = height.toPx()), size = Size(size.width, height.toPx()))
+}
+
 /** Theme 2 header: green gradient up to the top edge, curved bottom, faint circles, white title and round buttons. */
 @Composable
 private fun GradientHeader(brush: Brush, now: @Composable () -> Unit, onSync: () -> Unit, onLock: () -> Unit, onSettings: () -> Unit) {
     val shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
     Box(Modifier.fillMaxWidth().clip(shape).background(brush)) {
-        // Decorative translucent circles.
-        Box(Modifier.align(Alignment.TopEnd).offset(x = 48.dp, y = (-64).dp).size(180.dp).background(Color.White.copy(alpha = 0.10f), CircleShape))
-        Box(Modifier.align(Alignment.BottomCenter).offset(x = 30.dp, y = 70.dp).size(120.dp).background(Color.White.copy(alpha = 0.07f), CircleShape))
+        // Decorative translucent circles, drawn rather than laid out so they take no room in the header.
+        Box(
+            Modifier.matchParentSize().drawBehind {
+                drawCircle(Color.White.copy(alpha = 0.10f), 90.dp.toPx(), Offset(size.width - 42.dp.toPx(), 26.dp.toPx()))
+                drawCircle(Color.White.copy(alpha = 0.07f), 60.dp.toPx(), Offset(size.width / 2 + 30.dp.toPx(), size.height + 10.dp.toPx()))
+            },
+        )
         Column(
-            Modifier.statusBarsPadding().padding(start = 18.dp, end = 14.dp, top = 8.dp, bottom = 16.dp),
+            Modifier.statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

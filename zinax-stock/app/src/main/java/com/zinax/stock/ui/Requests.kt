@@ -152,6 +152,7 @@ fun RequestsScreen(onBack: () -> Unit, openId: String? = null, openAction: Strin
                             throw e
                         } catch (e: Exception) {
                             busy = null
+                            Graph.scope.launch { try { Graph.sync.releaseDecision(d.request.id) } catch (_: Exception) {} }
                             snackbar.showSnackbar(e.message ?: "Could not do it")
                         }
                     }
