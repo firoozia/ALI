@@ -328,7 +328,7 @@ function itemNames_(apply) {
       if (String(r[2]) !== code) changes.push('code ' + r[2] + ' → ' + code);
       if (String(r[3] === null ? '' : r[3]) !== size) changes.push('size ' + r[3] + ' → ' + size);
       const fresh = changes.length || String(r[NAME]) !== name || String(r[SKU]) !== sku;
-      note(W + (changes.length ? 'NAME + FIX' : fresh ? 'NAME' : 'NAMED ALREADY'), group, code, size, name, sku, 'row ' + (i + 2), changes.join('; '));
+      note(changes.length ? W + 'NAME + FIX' : fresh ? W + 'NAME' : 'NAMED ALREADY', group, code, size, name, sku, 'row ' + (i + 2), changes.join('; '));
       if (!apply || !fresh) return;
       r[1] = group; r[2] = code; r[3] = size; r[NAME] = name; r[SKU] = sku;
       stamp(r);
