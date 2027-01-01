@@ -65,7 +65,7 @@ import kotlinx.coroutines.launch
 
 /** The Stock card a package is on: one per group and code, and per size where the size is the model (tools, slides). */
 private fun cardKey(i: Item): String =
-    "${i.category}|${i.code}|${i.unit}" + if (i.category in Category.stockBySize) "|${i.size.trim()}" else ""
+    "${i.category}|${i.code}|${i.unit}" + if (Category.sizeIsModel(i.category)) "|${i.size.trim()}" else ""
 
 /** What the move dialog is moving: one package, or every package in a code group on screen. */
 private data class MoveTarget(val title: String, val ids: List<String>, val current: String)
@@ -230,6 +230,8 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
             items(groups, key = { it.key }) { (key, list) ->
                 val first = list.first()
                 // Sizes are shown on each roll when the code has more than one.
+                val sizeIsModel = Category.sizeIsModel(first.category)
+                val sizeText = Format.size(Report.sizesOf(list.map { it.size }))
                 val manySizes = list.map { it.size }.distinct().size > 1
                 val total = list.sumOf { it.remaining }
                 val opened = list.count { it.isOpen }
@@ -244,7 +246,8 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
                             title = (if (opened > 0) "${list.size - opened} full · $opened open" else "${list.size} $pack") +
                                 " · ${Format.qtyUnit(total, first.unit)}",
                             highlight = if (opened > 0) "$opened open" else null,
-                            subtitle = (listOf(first.categoryEnum.label, Format.size(Report.sizesOf(list.map { it.size }))) +
+                            model = if (sizeIsModel) sizeText else "",
+                            subtitle = (listOf(first.categoryEnum.label, if (sizeIsModel) "" else sizeText) +
                                 list.mapNotNull { notes["${it.category}|${it.code}|${it.size}|${it.unit}"] }.distinct())
                                 .filter { it.isNotBlank() }.joinToString(" · "),
                         )

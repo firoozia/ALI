@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.zinax.stock.Graph
+import com.zinax.stock.core.Category
 import com.zinax.stock.core.CustomerNames
 import com.zinax.stock.core.Format
 import com.zinax.stock.core.LabelId
@@ -132,8 +133,9 @@ fun ShipOutScreen(startItem: String?, onBack: () -> Unit, onReport: () -> Unit, 
                     CodeRow(
                         code = it.code,
                         title = it.id,
+                        model = if (Category.sizeIsModel(it.category)) Format.size(it.size) else "",
                         subtitle = listOfNotNull(
-                            it.size.takeIf { s -> s.isNotBlank() }?.let { s -> Format.size(s) },
+                            it.size.takeIf { s -> s.isNotBlank() && !Category.sizeIsModel(it.category) }?.let { s -> Format.size(s) },
                             it.pallet?.let { p -> "Pallet $p" },
                             Format.date(it.receivedAt),
                         ).joinToString(" · "),

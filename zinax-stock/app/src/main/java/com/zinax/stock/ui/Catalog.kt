@@ -155,13 +155,13 @@ fun CatalogScreen(onBack: () -> Unit) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        p.code + if (p.note.isNotBlank()) " · ${p.note}" else "",
+                                        listOf(p.code, if (Category.sizeIsModel(p.groupId)) Format.size(p.size) else "", p.note).filter { it.isNotBlank() }.joinToString(" · "),
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (p.hidden) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
                                         listOfNotNull(
-                                            g.label, Format.size(p.size).ifBlank { null },
+                                            g.label, Format.size(p.size).takeIf { it.isNotBlank() && !Category.sizeIsModel(p.groupId) },
                                             p.packQty.takeIf { it > 0 }?.let { "${Format.qtyUnit(it, p.unit)} per ${g.pack}" } ?: p.unit,
                                             "removed".takeIf { p.hidden },
                                         ).joinToString(" · "),

@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zinax.stock.Graph
 import com.zinax.stock.core.Activity
+import com.zinax.stock.core.Category
 import com.zinax.stock.core.CustomerNames
 import com.zinax.stock.core.Format
 import com.zinax.stock.core.OutReport
@@ -259,7 +260,10 @@ fun ReportsScreen(onBack: () -> Unit, start: Activity? = null) {
                         CodeRow(
                             code = l.code,
                             title = OutReport.lineSummary(l),
-                            subtitle = listOfNotNull(l.category?.label, Format.size(l.size).takeIf { it.isNotBlank() }).joinToString(" · "),
+                            model = if (Category.sizeIsModel(l.category?.name)) Format.size(l.size) else "",
+                            subtitle = listOfNotNull(
+                                l.category?.label, Format.size(l.size).takeIf { it.isNotBlank() && !Category.sizeIsModel(l.category?.name) },
+                            ).joinToString(" · "),
                         )
                         if ((act == Activity.OUT || act == Activity.CUT) && l.references.isNotEmpty()) {
                             Text("To: ${l.references.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)

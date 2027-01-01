@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.zinax.stock.R
+import com.zinax.stock.core.Category
 import com.zinax.stock.ui.theme.LocalLook
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -163,8 +164,10 @@ fun ItemHistoryScreen(initialId: String, onShip: (String) -> Unit, onCut: (Strin
                         else -> Pill("Deleted", status.bad, status.badSoft)
                     }
                 }
+                val sizeIsModel = Category.sizeIsModel(it.category)
+                if (sizeIsModel && it.size.isNotBlank()) Text(Format.size(it.size), style = ModelStyle)
                 Text(
-                    listOf(it.categoryEnum.label, Format.size(it.size), it.location.ifBlank { NO_LOCATION }).filter { s -> s.isNotBlank() }.joinToString(" · "),
+                    listOf(it.categoryEnum.label, if (sizeIsModel) "" else Format.size(it.size), it.location.ifBlank { NO_LOCATION }).filter { s -> s.isNotBlank() }.joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 AmountBar(

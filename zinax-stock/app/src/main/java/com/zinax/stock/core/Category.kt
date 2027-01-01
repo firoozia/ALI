@@ -39,6 +39,9 @@ class Category private constructor(
          */
         val stockBySize: Set<String> = setOf("G_TOOLS", "G_SLIDE_DRAWER")
 
+        /** Whether the size tells the products of [group] apart, so it is shown large next to the code. */
+        fun sizeIsModel(group: String?): Boolean = group in stockBySize
+
         @Volatile private var all: Map<String, Category> = builtIns.associateBy { it.name }
 
         /** Groups to offer when choosing: built-in and added ones, without removed ones, in order. */

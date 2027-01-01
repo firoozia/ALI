@@ -56,7 +56,8 @@ fun LowStockScreen(onBack: () -> Unit, onCatalog: () -> Unit) {
                             CodeRow(
                                 code = p.code,
                                 title = "${Format.qtyUnit(l.have, p.unit)} of min ${Format.qtyUnit(p.minQty, p.unit)}",
-                                subtitle = listOf(Category.fromName(p.groupId).label, Format.size(p.size), p.note)
+                                model = if (Category.sizeIsModel(p.groupId)) Format.size(p.size) else "",
+                                subtitle = listOf(Category.fromName(p.groupId).label, if (Category.sizeIsModel(p.groupId)) "" else Format.size(p.size), p.note)
                                     .filter { it.isNotBlank() }.joinToString(" · "),
                                 codeColor = if (l.empty) status.bad else status.warn,
                             )

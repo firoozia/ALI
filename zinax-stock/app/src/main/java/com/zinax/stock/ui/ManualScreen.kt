@@ -106,14 +106,19 @@ fun ManualScreen(shipmentId: String?, pallet: String?, onBack: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Text(p.code, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                listOf(
-                                    cat.label, Format.size(p.size), if (p.qty > 0) Format.qtyUnit(p.qty, p.unit) else p.unit,
-                                    notes[listOf(p.category, p.code, p.size, p.unit)].orEmpty(),
-                                ).filter { it.isNotBlank() }.joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            val sizeIsModel = Category.sizeIsModel(p.category)
+                            Column {
+                                if (sizeIsModel && p.size.isNotBlank()) Text(Format.size(p.size), fontWeight = FontWeight.Bold)
+                                Text(
+                                    listOf(
+                                        cat.label, if (sizeIsModel) "" else Format.size(p.size),
+                                        if (p.qty > 0) Format.qtyUnit(p.qty, p.unit) else p.unit,
+                                        notes[listOf(p.category, p.code, p.size, p.unit)].orEmpty(),
+                                    ).filter { it.isNotBlank() }.joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }

@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 val CodeStyle @Composable get() = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
+/** The size of a product whose size is its model, under its code. */
+val ModelStyle @Composable get() = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold)
 val MonoStyle @Composable get() = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -160,6 +162,8 @@ fun CodeRow(
     codeColor: Color = MaterialTheme.colorScheme.onSurface,
     /** Part of [title] drawn in the orange "open" colours, e.g. "2 open". */
     highlight: String? = null,
+    /** Size that tells this product from others of the same code (saw blades, router bits): large, under the code. */
+    model: String = "",
 ) {
     // A long code (EB 1802, SLIDE DRAWERS, EDGE BANDING GLUE) gets a line of its own over the rest, whole, instead of
     // being cut off in the narrow code column.
@@ -169,6 +173,7 @@ fun CodeRow(
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!long) Text(code, style = CodeStyle, color = codeColor, modifier = Modifier.width(88.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Column(Modifier.weight(1f)) {
+            if (model.isNotBlank()) Text(model, style = ModelStyle, color = codeColor, modifier = Modifier.padding(bottom = 2.dp))
             val at = if (highlight.isNullOrEmpty()) -1 else title.indexOf(highlight)
             if (at < 0) {
                 Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
@@ -190,7 +195,7 @@ fun CodeRow(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            if (subtitle.isNotBlank()) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         trailing()
     }
