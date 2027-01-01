@@ -33,6 +33,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -94,13 +95,22 @@ fun Panel(
     modifier: Modifier = Modifier,
     container: Color = MaterialTheme.colorScheme.surface,
     border: Color = MaterialTheme.colorScheme.outline,
+    /** The open card on a list: a thick border in the main colour with a soft glow of the same colour around it. */
+    selected: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val shape = RoundedCornerShape(10.dp)
+    val accent = MaterialTheme.colorScheme.primary
     Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        colors = CardDefaults.cardColors(containerColor = container),
-        border = BorderStroke(1.dp, border),
+        modifier = modifier.fillMaxWidth().then(
+            if (selected) Modifier.padding(vertical = 2.dp)
+                .shadow(14.dp, shape, ambientColor = accent, spotColor = accent) else Modifier,
+        ),
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) androidx.compose.ui.graphics.lerp(container, accent, 0.06f) else container,
+        ),
+        border = if (selected) BorderStroke(2.5.dp, accent) else BorderStroke(1.dp, border),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
     }

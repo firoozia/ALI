@@ -161,7 +161,7 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
                 val byPlace = list.groupBy { it.location.ifBlank { NO_LOCATION } }
                     .entries.sortedByDescending { it.value.size }
                     .map { (p, l) -> Triple(p, l.size, Format.qtyUnit(l.sumOf { it.remaining }, first.unit) as String?) }
-                Panel {
+                Panel(selected = open == key) {
                     Column(Modifier.clickable { open = if (open == key) null else key }) {
                         CodeRow(
                             code = first.code,
