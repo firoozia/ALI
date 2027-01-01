@@ -1,7 +1,7 @@
 // Runs Code.gs against a mocked spreadsheet: node apps-script/test.js apps-script/Code.gs
 const fs = require('fs'); const vm = require('vm'); const assert = require('assert');
 // --- minimal SpreadsheetApp mock ---
-function makeSheet(name){ return { name, getName(){ return name; }, cells: [], fmt:{}, getLastRow(){ return this.cells.length; }, getLastColumn(){ return Math.max(0,...this.cells.map(r=>r.length)); }, getMaxRows(){return 1000;},
+function makeSheet(name){ return { name, getName(){ return name; }, cells: [], fmt:{}, getLastRow(){ return this.cells.length; }, getLastColumn(){ return Math.max(0,...this.cells.map(r=>r.length)); }, getMaxRows(){return 1000;}, insertRowsAfter(){},
   getRange(r,c,nr,nc){ const sh=this; nr=nr||1; nc=nc||1; return {
     setValues(v){ for(let i=0;i<nr;i++){ sh.cells[r-1+i]=sh.cells[r-1+i]||[]; for(let j=0;j<nc;j++) sh.cells[r-1+i][c-1+j]=v[i][j]; } return this; },
     getValues(){ const out=[]; for(let i=0;i<nr;i++){ const row=[]; for(let j=0;j<nc;j++){ const v=(sh.cells[r-1+i]||[])[c-1+j]; row.push(v===undefined?'':v);} out.push(row);} return out; },
@@ -35,6 +35,7 @@ const items=sheets.Items; const before=items.cells[1][15];
 items.cells[1][5]=0;
 const range={getSheet:()=>items,getRow:()=>2,getLastRow:()=>2,getNumColumns:()=>1,getColumn:()=>6};
 ctx.Utilities.getUuid=()=>'adj1';
+while(Date.now()<=Math.max(...items.cells.slice(1).map(x=>Number(x[16])||0))){} // the edit is stamped after the last sync
 ctx.onEdit({range, value:'0', oldValue:'120'});
 assert.equal(items.cells[1][7],'SHIPPED'); assert.ok(items.cells[1][15]>before); assert.ok(items.cells[1][16]>0);
 assert.equal(sheets.Movements.cells[2][2],'ADJUST'); assert.equal(sheets.Movements.cells[2][3],-120);
@@ -122,6 +123,7 @@ r=post({token:'tok',action:'sync',since:us.cells[2][8]-1});
 assert.ok(r.users.some(u=>u.id==='u2' && u.role==='ADMIN' && u.canReceive===true));
 // requests: user asks, first decision wins, a late different decision is ignored
 const rq={id:'q1',kind:'UNDO',target:'c1',summary:'Undo cut 12.5 m of 101',reason:'wrong length',requestedBy:'Reza',device:'B',requestedAt:5000,status:'PENDING',decidedBy:'',decidedAt:0,note:'',updatedAt:5000};
+while(String(Date.now())<=String(rev0)){} // the rev below must be a later millisecond than rev0
 r=post({token:'tok',action:'sync',since:0,requests:[rq]});
 assert.ok(r.requests.some(q=>q.id==='q1' && q.status==='PENDING' && q.target==='c1' && q.reason==='wrong length'));
 assert.notEqual(r.rev, rev0);
@@ -180,6 +182,7 @@ assert.ok(lowRows.every(x=>x[5]<=x[6]));
   const nMoves=sheets.Movements.cells.length;
   it.cells[row][C('Size')]='0.30*1220'; it.cells[row][C('Category')]='MDF board'; it.cells[row][C('Remaining')]=60;
   const before=it.cells[row][C('ServerAt')];
+  while(Date.now()<=before){} // the next stamp must fall in a later millisecond than [before]
   r=post({token:'tok',action:'sync',since:before});
   const got=r.items.find(x=>x.id==='ZX-251009-H0001');
   assert.ok(got, 'hand-edited row sent to phones');
@@ -284,4 +287,45 @@ assert.ok(sheets.Stock.cells.some(x=>x[1]==='M-18' && x[9]===20 && x[10]==='LOW'
 }
 props.ZINAX_LAST_BACKUP='1234';
 assert.equal(post({token:'tok',action:'sync',since:0}).lastBackup,1234);
+// Stock by size: tools and slides get a line per size (the size is the model); other groups add sizes up
+{
+  const tool={...item,category:'G_TOOLS',unit:'pcs',qty:1,remaining:1,location:'Shelf T',updatedAt:90000};
+  post({token:'tok',action:'sync',since:0,
+    groups:[{id:'G_TOOLS',name:'Tools',unit:'pcs',pack:'piece',order:9,hidden:false,updatedAt:90000},
+            {id:'G_SLIDE_DRAWER',name:'Accessory',unit:'box',pack:'box',order:10,hidden:false,updatedAt:90000}],
+    items:[{...tool,id:'ZX-T1',code:'SAW BLADE',size:'300×3.2 96 BT MDF'},{...tool,id:'ZX-T2',code:'SAW BLADE',size:'300×3.2 96 BT MDF'},
+           {...tool,id:'ZX-T3',code:'SAW BLADE',size:'250×3.2 60BC WOOD'},
+           {...tool,id:'ZX-S1',category:'G_SLIDE_DRAWER',unit:'box',code:'SLIDE DRAWERS',size:'45 cm SOFT CLOSE'},
+           {...tool,id:'ZX-S2',category:'G_SLIDE_DRAWER',unit:'box',code:'SLIDE DRAWERS',size:'30 cm Normal'},
+           {...item,id:'ZX-P1',code:'888',size:'0.30*1400',remaining:50,qty:50,location:'Shelf T',updatedAt:90000},
+           {...item,id:'ZX-P2',code:'888',size:'0.35*1400',remaining:70,qty:70,location:'Shelf T',updatedAt:90000}]});
+  const gcols=vm.runInContext('SHEETS.Groups',ctx);
+  assert.equal(sheets.Groups.cells[0][gcols.length],'StockBySize');
+  const st=()=>sheets.Stock.cells.slice(1), loc=()=>sheets['By location'].cells.slice(1);
+  const saws=st().filter(x=>x[1]==='SAW BLADE');
+  assert.equal(saws.length,2);
+  assert.deepEqual(saws.map(x=>[x[2],x[5]]).sort(),[['250×3.2 60BC WOOD',1],['300×3.2 96 BT MDF',2]]);
+  assert.equal(st().filter(x=>x[1]==='SLIDE DRAWERS').length,2);
+  const pvc=st().filter(x=>x[1]==='888'); assert.equal(pvc.length,1); assert.equal(pvc[0][5],120); assert.equal(pvc[0][2],'0.30*1400, 0.35*1400');
+  assert.equal(loc().filter(x=>x[0]==='Shelf T' && x[2]==='SAW BLADE').length,2);
+  assert.equal(loc().filter(x=>x[0]==='Shelf T' && x[2]==='888').length,1);
+  // a minimum set for one saw model is checked against that model only
+  post({token:'tok',action:'sync',since:0,products:[{id:'P_SAW96',groupId:'G_TOOLS',code:'SAW BLADE',size:'300×3.2 96 BT MDF',unit:'pcs',packQty:1,note:'',hidden:false,updatedAt:90001,minQty:3}]});
+  const s96=st().find(x=>x[1]==='SAW BLADE' && x[2]==='300×3.2 96 BT MDF'), s60=st().find(x=>x[1]==='SAW BLADE' && x[2]==='250×3.2 60BC WOOD');
+  assert.equal(s96[9],3); assert.equal(s96[10],'LOW'); assert.equal(s60[9],''); assert.equal(s60[10],'');
+  // FALSE in the sheet adds the sizes up again; TRUE splits a group that is not split by default
+  const G=sheets.Groups, at=n=>G.cells.findIndex(x=>x[0]===n);
+  G.cells[at('G_TOOLS')][gcols.length]=false; G.cells[at('PVC')][gcols.length]='TRUE';
+  vm.runInContext('stockSheet_()',ctx);
+  assert.equal(st().filter(x=>x[1]==='SAW BLADE').length,1); assert.equal(st().find(x=>x[1]==='SAW BLADE')[5],3);
+  assert.equal(st().filter(x=>x[1]==='888').length,2);
+  // a phone saving a group does not touch the column
+  post({token:'tok',action:'sync',since:0,groups:[{id:'G_TOOLS',name:'Tools',unit:'pcs',pack:'piece',order:9,hidden:false,updatedAt:90002}]});
+  assert.equal(G.cells[at('G_TOOLS')][gcols.length],false);
+  assert.equal(st().filter(x=>x[1]==='SAW BLADE').length,1);
+  // empty cell: back to the default
+  G.cells[at('G_TOOLS')][gcols.length]=''; G.cells[at('PVC')][gcols.length]='';
+  vm.runInContext('stockSheet_()',ctx);
+  assert.equal(st().filter(x=>x[1]==='SAW BLADE').length,2); assert.equal(st().filter(x=>x[1]==='888').length,1);
+}
 console.log('APPS_SCRIPT_TESTS_OK');

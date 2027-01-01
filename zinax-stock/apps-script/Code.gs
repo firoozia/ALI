@@ -23,6 +23,12 @@ const BACKUP_FOLDER = 'Zinax Stock Backups';
 // Products tab nor the Groups tab has one. Below or at this the assistant stays silent and tells the sales manager.
 const BOT_LIMIT_DEFAULTS = { PVC: 200 };
 
+// Stock and By location tabs: all sizes of a code are added up on one line, except in the groups whose StockBySize
+// column (in the Groups tab, right after BotLimit, typed in the sheet only) is TRUE: there each size is a line of
+// its own, for groups whose code is general and whose size is the model (saw blades, router bits, slides).
+// FALSE adds the sizes up again. An empty cell means TRUE for the groups listed here and FALSE for the others.
+const STOCK_BY_SIZE_DEFAULTS = ['G_TOOLS', 'G_SLIDE_DRAWER'];
+
 // Column order of each sheet. The first column is the row ID; ServerAt is set by this script.
 const SHEETS = {
   Items: ['ID', 'Category', 'Code', 'Size', 'Qty', 'Remaining', 'Unit', 'Status', 'Shipment', 'Pallet', 'NetKg', 'GrossKg',
@@ -38,6 +44,7 @@ const SHEETS = {
   Users: ['ID', 'Name', 'Role', 'CanReceive', 'Active', 'PinHash', 'Salt', 'UpdatedAt', 'ServerAt'],
   // Product groups. ID is stored on labels; Name, Unit and Pack can be changed here. Add a group by typing a Name on a new row.
   // BotLimit: default for the AI assistant of products in this group with no BotLimit of their own (see botStock_).
+  // The next column, StockBySize, is kept outside this list so phones never write it (see stockBySize_).
   Groups: ['ID', 'Name', 'Unit', 'Pack', 'Order', 'Hidden', 'UpdatedAt', 'ServerAt', 'BotLimit'],
   // Product catalog. Group is a group ID from the Groups tab. Add a product by typing a Group and Code on a new row.
   // MinQty: minimum stock in Unit; at or under it the product is listed in the Low stock tab and warned about in the app.
@@ -376,6 +383,7 @@ function sheetMove_(r, type, qty, reference, now) {
 function addMoves_(moves) {
   if (!moves.length) return;
   const mv = sheet_('Movements');
+  room_(mv, mv.getLastRow() + moves.length);
   mv.getRange(mv.getLastRow() + 1, 1, moves.length, SHEETS.Movements.length).setValues(moves);
 }
 
@@ -576,7 +584,7 @@ function upsert_(name, objects, toRow, updatedIdx, keep, carry) {
       changed = true;
     }
   });
-  if (changed) sh.getRange(2, 1, data.length, width).setValues(data);
+  if (changed) { room_(sh, data.length + 1); sh.getRange(2, 1, data.length, width).setValues(data); }
 }
 
 function appendNew_(name, objects, toRow) {
@@ -585,7 +593,13 @@ function appendNew_(name, objects, toRow) {
   const seen = {};
   readAll_(name).forEach(function (r) { seen[String(r[0])] = true; });
   const rows = objects.filter(function (o) { return !seen[String(o.id)]; }).map(toRow);
-  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, SHEETS[name].length).setValues(rows);
+  if (rows.length) { room_(sh, sh.getLastRow() + rows.length); sh.getRange(sh.getLastRow() + 1, 1, rows.length, SHEETS[name].length).setValues(rows); }
+}
+
+/** Adds rows at the end of [sh] when it has fewer than [last], so a write never falls off the bottom of the tab. */
+function room_(sh, last) {
+  const max = sh.getMaxRows();
+  if (last > max) sh.insertRowsAfter(max, last - max);
 }
 
 function changed_(name, since) {
@@ -620,14 +634,19 @@ function stockSheet_() {
     const k = productKey_(p[1], p[2], '', p[4]);
     (minOf[k] = minOf[k] || []).push({ size: String(p[3]).trim(), min: Number(p[10]) });
   });
+  const bySize = stockBySize_(ss);
   readAll_('Items').forEach(function (r) {
     if (r[7] !== 'IN_STOCK') return;
     const cat = groupName[String(r[1])] || r[1];
-    // All sizes of a code are added up together, as on the Stock screen of the app.
-    const key = [cat, r[2], r[6]].join('|');
-    if (!groups[key]) groups[key] = { row: [cat, r[2], '', r[6], 0, 0], where: {}, open: 0, sizes: {}, mins: minOf[productKey_(r[1], r[2], '', r[6])] || [] };
-    const g = groups[key];
     const size = String(r[3]).trim();
+    // All sizes of a code are added up together, as on the Stock screen of the app, unless the group is StockBySize.
+    const split = !!bySize[String(r[1])];
+    const key = [cat, r[2], r[6]].concat(split ? [sizeKey_(size)] : []).join('|');
+    if (!groups[key]) {
+      const mins = (minOf[productKey_(r[1], r[2], '', r[6])] || []).filter(function (m) { return !split || sizeKey_(m.size) === sizeKey_(size); });
+      groups[key] = { row: [cat, r[2], '', r[6], 0, 0], where: {}, open: 0, sizes: {}, mins: mins };
+    }
+    const g = groups[key];
     g.sizes[size] = (g.sizes[size] || 0) + (Number(r[5]) || 0);
     const loc = String(r[13] || '').trim() || NONE;
     g.row[4] += 1;
@@ -676,6 +695,27 @@ function stockSheet_() {
   writeSummary_(ss, 'By location', 1, ['Location', 'Category', 'Code', 'Size', 'Unit', 'Packages', 'Total'], placeRows, updated);
 }
 
+/**
+ * Group ID -> true for the groups whose sizes get a line each in the Stock and By location tabs. Reads the
+ * StockBySize column of the Groups tab (the column after the last synced one) and writes its header when empty.
+ */
+function stockBySize_(ss) {
+  const by = {};
+  STOCK_BY_SIZE_DEFAULTS.forEach(function (id) { by[id] = true; });
+  const sh = ss.getSheetByName('Groups');
+  if (!sh || sh.getLastRow() < 1) return by;
+  const col = SHEETS.Groups.length + 1;
+  const head = String(sh.getRange(1, col).getValue()).trim();
+  if (!head) sh.getRange(1, col).setValue('StockBySize').setFontWeight('bold');
+  else if (head !== 'StockBySize') return by;
+  if (sh.getLastRow() < 2) return by;
+  sh.getRange(2, 1, sh.getLastRow() - 1, col).getValues().forEach(function (g) {
+    const id = String(g[0]).trim();
+    if (id && String(g[col - 1]).trim() !== '') by[id] = yes_(g[col - 1]);
+  });
+  return by;
+}
+
 function productKey_(group, code, size, unit) {
   return [group, String(code).trim(), String(size).trim(), String(unit).trim()].join('|').toLowerCase();
 }
@@ -714,6 +754,7 @@ function writeSummary_(ss, name, position, headers, rows, updated) {
   sh.clearContents();
   sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
   sh.getRange(1, headers.length + 2).setValue(updated);
+  room_(sh, rows.length + 1);
   if (rows.length) sh.getRange(2, 1, rows.length, headers.length).setValues(rows);
   sh.setFrozenRows(1);
 }
