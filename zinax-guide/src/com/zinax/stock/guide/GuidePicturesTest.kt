@@ -93,12 +93,36 @@ class GuidePicturesTest {
         TimeZone.setDefault(TimeZone.getTimeZone("GMT%+03d:00".format(16 - utcHour)))
         shadowOf(app).grantPermissions(Manifest.permission.CAMERA, Manifest.permission.BLUETOOTH_CONNECT)
         shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(app, ComponentActivity::class.java))
-        setUp()
-        runBlocking { seed() }
-        labels()
+        watch()
+        doing("setUp"); setUp()
+        doing("seed"); runBlocking { seed() }
+        doing("labels"); labels()
         scenes()
         File(out, "errors.txt").writeText(errors.joinToString("\n"))
         assertEquals("", errors.joinToString("\n"))
+    }
+
+    @Volatile private var now = "start" to 0L
+    private val began = System.nanoTime()
+
+    private fun doing(what: String) {
+        now = what to System.nanoTime()
+        File(out, "progress.txt").appendText("%6.1f s  %s\n".format((System.nanoTime() - began) / 1e9, what))
+    }
+
+    /** A page that never comes to rest stops the run with the place it hangs, instead of after hours. */
+    private fun watch() {
+        val main = Thread.currentThread()
+        kotlin.concurrent.thread(isDaemon = true) {
+            while (true) {
+                Thread.sleep(1000)
+                val (what, since) = now
+                if (since > 0 && System.nanoTime() - since > 60_000_000_000L) {
+                    File(out, "errors.txt").writeText("HANGS in $what\n" + errors.joinToString("\n") + "\n" + main.stackTrace.take(60).joinToString("\n"))
+                    Runtime.getRuntime().halt(3)
+                }
+            }
+        }
     }
 
     // ---- Scenes -------------------------------------------------------------------------------------------------
@@ -376,6 +400,7 @@ class GuidePicturesTest {
     // ---- Drawing ------------------------------------------------------------------------------------------------
 
     private fun scene(name: String, height: Int, steps: Steps.() -> Unit = {}, page: @Composable () -> Unit) {
+        doing(name)
         try {
             RuntimeEnvironment.setQualifiers("w384dp-h${height}dp-xhdpi")
             val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
