@@ -51,6 +51,8 @@ fun ManualScreen(shipmentId: String?, pallet: String?, onBack: () -> Unit) {
     var picked by remember { mutableStateOf(false) }
     var alreadyCut by remember { mutableStateOf(false) }
     var original by remember { mutableStateOf("") }
+    // Labels are being made: a second tap must not add the same packages again.
+    var busy by remember { mutableStateOf(false) }
     val hints by remember { Graph.db.dao().productHints() }.collectAsStateWithLifecycle(emptyList())
     val catalog by remember { Graph.db.dao().products() }.collectAsStateWithLifecycle(emptyList())
     // Catalog products first, then anything labelled before that is not in the catalog; one per product.
@@ -175,7 +177,10 @@ fun ManualScreen(shipmentId: String?, pallet: String?, onBack: () -> Unit) {
             }
             Button(
                 onClick = {
+                    if (busy) return@Button
+                    busy = true
                     scope.launch {
+                        try {
                         val items = if (alreadyCut) {
                             Graph.repo.createManual(
                                 category, code, size, originalValue!!, unit, countValue, shipmentId, palletText.trim().ifEmpty { null },
@@ -190,9 +195,12 @@ fun ManualScreen(shipmentId: String?, pallet: String?, onBack: () -> Unit) {
                         if (alreadyCut) Graph.printQueue.printLabels(items.map { LabelSpec.Remainder(it) }, "${code.trim()} open")
                         else Graph.printQueue.print(items, code.trim())
                         count = "1"
+                        } finally {
+                            busy = false
+                        }
                     }
                 },
-                enabled = valid,
+                enabled = valid && !busy,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Print $countValue label" + if (countValue == 1) "" else "s") }
         }

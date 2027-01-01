@@ -46,18 +46,26 @@ object CustomerNames {
 }
 
 /** A roll on offer for cutting. */
-data class CutCandidate(val id: String, val remaining: Double, val full: Double, val receivedAt: Long) {
+data class CutCandidate(
+    val id: String, val remaining: Double, val full: Double, val receivedAt: Long,
+    /** Set aside for a customer: offered last and never suggested. */
+    val reserved: Boolean = false,
+) {
     val open: Boolean get() = remaining < full - 1e-6
 }
 
 object CutPlan {
     /**
      * Order rolls for cutting: open rolls first, smallest first, so pieces are used up;
-     * then full rolls, oldest first.
+     * then full rolls, oldest first. Reserved rolls come after all of these, in the same order.
      */
-    fun order(rolls: List<CutCandidate>): List<CutCandidate> =
-        rolls.filter { it.open }.sortedWith(compareBy({ it.remaining }, { it.receivedAt })) +
-            rolls.filter { !it.open }.sortedWith(compareBy({ it.receivedAt }, { it.remaining }))
+    fun order(rolls: List<CutCandidate>): List<CutCandidate> = rolls.partition { !it.reserved }.toList().flatMap { part ->
+        part.filter { it.open }.sortedWith(compareBy({ it.remaining }, { it.receivedAt })) +
+            part.filter { !it.open }.sortedWith(compareBy({ it.receivedAt }, { it.remaining }))
+    }
+
+    /** The roll to suggest: the first in [order] that is not reserved, or null. */
+    fun suggested(rolls: List<CutCandidate>): CutCandidate? = order(rolls).firstOrNull { !it.reserved }
 
     /** Smallest open roll that holds [length], else the first roll in [order] that does. */
     fun best(rolls: List<CutCandidate>, length: Double?): CutCandidate? {

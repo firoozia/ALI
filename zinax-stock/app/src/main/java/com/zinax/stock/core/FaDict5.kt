@@ -229,5 +229,12 @@ Very small: if the phone struggles to scan, go up to 60%. ⇒ خیلی کوچک 
 Tap a roll for its actions ⇒ برای کارهای هر رول روی آن بزنید
 full ⇒ کامل
 of {} ⇒ از {}
+Search code, size, label ID or colour ⇒ جستجوی کد، سایز، شناسه‌ی لیبل یا رنگ
+Nothing found ⇒ چیزی پیدا نشد
+Nothing in stock on this phone. Sync to get it. ⇒ روی این گوشی موجودی نیست. برای گرفتن آن همگام‌سازی کنید.
+Check the spelling, or look in all groups and places. ⇒ املای کد را بررسی کنید، یا در همه‌ی گروه‌ها و محل‌ها بگردید.
+Show all stock ⇒ نمایش همه‌ی موجودی
+All sizes ⇒ همه‌ی سایزها
+No size ⇒ بدون سایز
 """
 }

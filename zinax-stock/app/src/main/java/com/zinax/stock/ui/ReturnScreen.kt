@@ -102,18 +102,21 @@ fun ReturnScreen(onBack: () -> Unit) {
                 Button(
                     enabled = !busy && (Format.number(qty) ?: 0.0) > 0,
                     onClick = {
+                        if (busy) return@Button
                         busy = true
                         scope.launch {
                             try {
                                 val r = Graph.repo.returnFromCustomer(m.id, Format.number(qty) ?: 0.0, name, m.invoice, note, location)
                                 if (r.newLabel) Graph.printQueue.printLabels(listOf(LabelSpec.Remainder(r.item)), "return ${r.item.id}")
-                                snackbar.showSnackbar(
-                                    if (r.newLabel) "Returned as new open roll ${r.item.id} · printing its label"
-                                    else "${r.item.id} is back in stock with its own label"
-                                )
                                 chosen = null; qty = ""; note = ""
+                                scope.launch {
+                                    snackbar.showSnackbar(
+                                        if (r.newLabel) "Returned as new open roll ${r.item.id} · printing its label"
+                                        else "${r.item.id} is back in stock with its own label"
+                                    )
+                                }
                             } catch (e: Exception) {
-                                snackbar.showSnackbar(e.message ?: "Could not save")
+                                scope.launch { snackbar.showSnackbar(e.message ?: "Could not save") }
                             } finally {
                                 busy = false
                             }

@@ -233,7 +233,7 @@ fun ReportsScreen(onBack: () -> Unit, start: Activity? = null) {
                     val deleted = o.type == Activity.VOID.type
                     Panel(
                         container = if (o.undone) status.warnSoft else if (deleted) status.badSoft else MaterialTheme.colorScheme.surface,
-                        border = if (o.undone) status.warn else if (deleted) status.bad else MaterialTheme.colorScheme.outline,
+                        border = if (o.undone) status.warn else if (deleted) status.bad else MaterialTheme.colorScheme.outlineVariant,
                     ) {
                         CodeRow(
                             code = o.code,
@@ -253,7 +253,7 @@ fun ReportsScreen(onBack: () -> Unit, start: Activity? = null) {
                 val key = "${l.code}|${l.size}|${l.unit}"
                 Panel(
                     container = if (act == Activity.VOID) status.badSoft else MaterialTheme.colorScheme.surface,
-                    border = if (act == Activity.VOID) status.bad else MaterialTheme.colorScheme.outline,
+                    border = if (act == Activity.VOID) status.bad else MaterialTheme.colorScheme.outlineVariant,
                 ) {
                     Column(Modifier.clickable { open = if (open == key) null else key }) {
                         CodeRow(
@@ -344,9 +344,11 @@ fun ReportsScreen(onBack: () -> Unit, start: Activity? = null) {
                     try {
                         val roll = Graph.repo.undoShipOut(target.movementId)
                         Graph.printUndoRoll(roll)
-                        if (roll != null) snackbar.showSnackbar("New open roll ${roll.id}: ${Format.qtyUnit(roll.remaining, roll.unit)} of ${roll.code}")
+                        if (roll != null) scope.launch {
+                            snackbar.showSnackbar("New open roll ${roll.id}: ${Format.qtyUnit(roll.remaining, roll.unit)} of ${roll.code}")
+                        }
                     } catch (e: Exception) {
-                        snackbar.showSnackbar(e.message ?: "Could not undo")
+                        scope.launch { snackbar.showSnackbar(e.message ?: "Could not undo") }
                     }
                     all = load()
                 }

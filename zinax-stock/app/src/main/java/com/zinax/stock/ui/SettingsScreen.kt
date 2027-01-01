@@ -441,7 +441,7 @@ private fun ThemeOption(theme: AppTheme, selected: Boolean, onClick: () -> Unit)
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
         color = scheme.surface,
-        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) scheme.primary else scheme.outline),
+        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) scheme.primary else scheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -449,7 +449,7 @@ private fun ThemeOption(theme: AppTheme, selected: Boolean, onClick: () -> Unit)
             Text(theme.title, modifier = Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 dots.forEach { c ->
-                    Surface(color = c, shape = RoundedCornerShape(4.dp), border = BorderStroke(1.dp, scheme.outline), modifier = Modifier.size(16.dp)) {}
+                    Surface(color = c, shape = RoundedCornerShape(4.dp), border = BorderStroke(1.dp, scheme.outlineVariant), modifier = Modifier.size(16.dp)) {}
                 }
             }
         }

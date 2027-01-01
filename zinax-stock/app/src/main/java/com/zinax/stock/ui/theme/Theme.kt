@@ -62,7 +62,13 @@ private val Light = lightColorScheme(
     background = Zinax.Background, onBackground = Zinax.Navy,
     surface = Color(0xFFFFFFFF), onSurface = Zinax.Navy,
     surfaceVariant = Color(0xFFE9F0F6), onSurfaceVariant = Zinax.TextSecondary,
-    outline = Zinax.Border, outlineVariant = Color(0xFFE6EEF5),
+    // Fields, chips and buttons use outline and must be seen in warehouse light; cards and dividers the variant.
+    outline = Color(0xFF6F8598), outlineVariant = Zinax.Border,
+    // Chosen chips, tabs, dialogs and switches; without these Material falls back to its own purple.
+    secondaryContainer = Color(0xFFBFE3E7), onSecondaryContainer = Zinax.DarkTeal,
+    tertiary = Zinax.Blue, onTertiary = Color.White,
+    surfaceTint = Zinax.Teal, surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF7FAFC),
+    surfaceContainer = Color(0xFFF1F6F9), surfaceContainerHigh = Color(0xFFF7FAFC), surfaceContainerHighest = Color(0xFFE3ECF2),
 )
 
 private val Dark = darkColorScheme(
@@ -72,7 +78,11 @@ private val Dark = darkColorScheme(
     background = Color(0xFF0B1622), onBackground = Color(0xFFE6EDF4),
     surface = Color(0xFF12202F), onSurface = Color(0xFFE6EDF4),
     surfaceVariant = Color(0xFF1A2A3B), onSurfaceVariant = Color(0xFF9DAEC2),
-    outline = Color(0xFF2A3C50), outlineVariant = Color(0xFF213244),
+    outline = Color(0xFF6E859C), outlineVariant = Color(0xFF2A3C50),
+    secondaryContainer = Color(0xFF17525B), onSecondaryContainer = Color(0xFFD5F3F6),
+    tertiary = Color(0xFF7FB2D9), onTertiary = Color(0xFF0A2236),
+    surfaceTint = Color(0xFF3DB5C2), surfaceContainerLowest = Color(0xFF0B1622), surfaceContainerLow = Color(0xFF12202F),
+    surfaceContainer = Color(0xFF162636), surfaceContainerHigh = Color(0xFF1A2A3B), surfaceContainerHighest = Color(0xFF223448),
 )
 
 /** Theme 2, Emerald Green Gradient. */
@@ -101,7 +111,11 @@ private val EmeraldLight = lightColorScheme(
     background = Emerald.Background, onBackground = Emerald.Heading,
     surface = Color.White, onSurface = Emerald.Heading,
     surfaceVariant = Emerald.Mint, onSurfaceVariant = Emerald.Body,
-    outline = Emerald.Border, outlineVariant = Emerald.Divider,
+    outline = Color(0xFF64907C), outlineVariant = Emerald.Border,
+    secondaryContainer = Color(0xFFB9E8CD), onSecondaryContainer = Emerald.Dark,
+    tertiary = Emerald.Secondary, onTertiary = Color.White,
+    surfaceTint = Emerald.Primary, surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF7FBF8),
+    surfaceContainer = Color(0xFFF0F8F3), surfaceContainerHigh = Color(0xFFF7FBF8), surfaceContainerHighest = Color(0xFFE0EFE6),
 )
 
 private val EmeraldDark = darkColorScheme(
@@ -111,7 +125,11 @@ private val EmeraldDark = darkColorScheme(
     background = Color(0xFF0A1511), onBackground = Color(0xFFE3F2EA),
     surface = Color(0xFF12211A), onSurface = Color(0xFFE3F2EA),
     surfaceVariant = Color(0xFF173126), onSurfaceVariant = Color(0xFFA3BBAF),
-    outline = Color(0xFF24443A), outlineVariant = Color(0xFF1C352C),
+    outline = Color(0xFF658C7B), outlineVariant = Color(0xFF24443A),
+    secondaryContainer = Color(0xFF1B5A40), onSecondaryContainer = Color(0xFFD2F5E1),
+    tertiary = Color(0xFF5BC79A), onTertiary = Color(0xFF00321F),
+    surfaceTint = Color(0xFF3FCB84), surfaceContainerLowest = Color(0xFF0A1511), surfaceContainerLow = Color(0xFF12211A),
+    surfaceContainer = Color(0xFF15281F), surfaceContainerHigh = Color(0xFF183025), surfaceContainerHighest = Color(0xFF20392E),
 )
 
 private val EmeraldLightStatus = LightStatus.copy(ok = Emerald.Dark, okSoft = Emerald.PaleMint)

@@ -1,5 +1,6 @@
 package com.zinax.stock.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -112,6 +113,8 @@ fun CutScreen(startItem: String?, onBack: () -> Unit) {
     }
 
     val item = stock.firstOrNull { it.id == itemId }
+    // The phone's Back does what the arrow does: from the cut form to the list of rolls.
+    BackHandler(enabled = itemId != null && startItem == null) { itemId = null }
     ScreenScaffold(
         title = if (item != null) "Cut ${item.code}" else "Cut",
         onBack = { if (itemId != null && startItem == null) itemId = null else onBack() },
@@ -126,7 +129,7 @@ fun CutScreen(startItem: String?, onBack: () -> Unit) {
                 }
                 PickRoll(stock, code, { code = it }) { picked -> itemId = picked.id; code = picked.code }
             } else {
-                CutForm(item, snackbar, onChangeRoll = { itemId = null }, onManual = { pending = it })
+                CutForm(item, scope, snackbar, onChangeRoll = { itemId = null }, onManual = { pending = it })
             }
         }
     }
@@ -146,14 +149,27 @@ private fun PickRoll(stock: List<Item>, code: String, onCode: (String) -> Unit, 
             suggestions.forEach { c -> FilterChip(selected = false, onClick = { onCode(c) }, label = { Text(c) }) }
         }
     }
-    val rolls = remember(stock, code) { stock.filter { it.code.equals(code.trim(), ignoreCase = true) } }
+    val ofCode = remember(stock, code) { stock.filter { it.code.equals(code.trim(), ignoreCase = true) } }
+    // A code in several sizes: the size is chosen first, so a roll of the wrong size is not suggested.
+    val sizes = remember(ofCode) { ofCode.map { Format.size(it.size) }.distinct().sorted() }
+    var pickedSize by remember(code) { mutableStateOf<String?>(null) }
+    val size = pickedSize?.takeIf { it in sizes }
+    val rolls = remember(ofCode, size) { ofCode.filter { size == null || Format.size(it.size) == size } }
+    if (sizes.size > 1) {
+        Text("Size", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = size == null, onClick = { pickedSize = null }, label = { Text("All sizes") })
+            sizes.forEach { s -> FilterChip(selected = s == size, onClick = { pickedSize = s }, label = { Text(s.ifBlank { "No size" }) }) }
+        }
+    }
     if (code.isNotBlank() && rolls.isEmpty() && suggestions.isEmpty()) {
         Text("No rolls of $code in stock.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (rolls.isNotEmpty()) {
         val byId = rolls.associateBy { it.id }
-        val ordered = remember(rolls) { CutPlan.order(rolls.map { CutCandidate(it.id, it.remaining, it.qty, it.receivedAt) }) }
-        val best = ordered.firstOrNull()?.id
+        val candidates = remember(rolls) { rolls.map { CutCandidate(it.id, it.remaining, it.qty, it.receivedAt, it.reservedFor.isNotBlank()) } }
+        val ordered = remember(candidates) { CutPlan.order(candidates) }
+        val best = if (sizes.size > 1 && size == null) null else CutPlan.suggested(candidates)?.id
         Text(
             if (ordered.any { it.open }) "Open rolls first, smallest first" else "Full rolls, oldest first",
             style = MaterialTheme.typography.labelLarge,
@@ -165,14 +181,21 @@ private fun PickRoll(stock: List<Item>, code: String, onCode: (String) -> Unit, 
                 modifier = Modifier.fillMaxWidth().clickable { onPick(r) },
                 shape = RoundedCornerShape(10.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(if (isBest) 2.dp else 1.dp, if (isBest) LocalStatus.current.open else MaterialTheme.colorScheme.outline),
+                border = BorderStroke(if (isBest) 2.dp else 1.dp, if (isBest) LocalStatus.current.open else MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OpenBadge(r.isOpen)
                     Column(Modifier.weight(1f)) {
                         if (isBest) Text("Suggested", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                        if (r.size.isNotBlank()) Text(Format.size(r.size), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                         Text(r.id, style = MonoStyle.copy(fontSize = MaterialTheme.typography.bodySmall.fontSize))
                         LocationBadge(r.location)
+                        if (r.reservedFor.isNotBlank()) {
+                            Text(
+                                "Reserved for ${r.reservedFor}", color = LocalStatus.current.warn, fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                     }
                     Text(
                         Format.qtyUnit(r.remaining, r.unit),
@@ -186,8 +209,12 @@ private fun PickRoll(stock: List<Item>, code: String, onCode: (String) -> Unit, 
 }
 
 @Composable
-private fun CutForm(item: Item, snackbar: SnackbarHostState, onChangeRoll: () -> Unit, onManual: (LabelSpec.CustomerCut) -> Unit) {
-    val scope = rememberCoroutineScope()
+private fun CutForm(
+    item: Item,
+    /** The screen's scope: this form goes away when a cut uses up the roll, and the label must still print. */
+    scope: kotlinx.coroutines.CoroutineScope,
+    snackbar: SnackbarHostState, onChangeRoll: () -> Unit, onManual: (LabelSpec.CustomerCut) -> Unit,
+) {
     val status = LocalStatus.current
     val prefs = Graph.prefs
     var customer by remember { mutableStateOf("") }
@@ -205,6 +232,7 @@ private fun CutForm(item: Item, snackbar: SnackbarHostState, onChangeRoll: () ->
     val left = if (length != null) CutPlan.left(item.remaining, length) else null
 
     fun doCut(end: Repository.EndChoice) {
+        if (busy) return
         val len = length ?: return
         busy = true
         scope.launch {
@@ -222,9 +250,10 @@ private fun CutForm(item: Item, snackbar: SnackbarHostState, onChangeRoll: () ->
                     r.roll.status == ItemStatus.IN_STOCK -> ", ${Format.qtyUnit(r.roll.remaining, item.unit)} left"
                     else -> ", roll used up"
                 }
-                snackbar.showSnackbar("Cut ${Format.qtyUnit(r.length, item.unit)} of ${item.code}$tail")
+                // On its own, so the button is not blocked while the message is on screen.
+                scope.launch { snackbar.showSnackbar("Cut ${Format.qtyUnit(r.length, item.unit)} of ${item.code}$tail") }
             } catch (e: Exception) {
-                snackbar.showSnackbar(e.message ?: "Could not cut")
+                scope.launch { snackbar.showSnackbar(e.message ?: "Could not cut") }
             } finally {
                 busy = false
             }
@@ -358,7 +387,7 @@ private fun EndOption(title: String, detail: String, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(10.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(10.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)

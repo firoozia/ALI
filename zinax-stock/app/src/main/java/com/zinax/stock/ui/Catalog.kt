@@ -214,11 +214,13 @@ fun CatalogScreen(onBack: () -> Unit) {
                         val result = Graph.repo.saveProduct(saved, apply)
                         val corrected = result.corrected
                         editingProduct = null
-                        snackbar.showSnackbar(
-                            (if (result.merged) "${saved.code} joined the same product already in ${Category.fromName(saved.groupId).label}"
-                            else "Saved ${saved.code}") +
-                                if (corrected.isNotEmpty()) " · ${corrected.size} label(s) moved" else ""
-                        )
+                        scope.launch {
+                            snackbar.showSnackbar(
+                                (if (result.merged) "${saved.code} joined the same product already in ${Category.fromName(saved.groupId).label}"
+                                else "Saved ${saved.code}") +
+                                    if (corrected.isNotEmpty()) " · ${corrected.size} label(s) moved" else ""
+                            )
+                        }
                         val labelChanged = corrected.isNotEmpty() && (saved.code != p.code || saved.size != p.size || saved.unit != p.unit)
                         if (labelChanged) reprint = corrected
                     } catch (e: Exception) {
@@ -288,7 +290,7 @@ fun CatalogScreen(onBack: () -> Unit) {
                     scope.launch {
                         try {
                             val n = Graph.repo.tidyUnits()
-                            snackbar.showSnackbar("Units tidied: $n change(s)")
+                            scope.launch { snackbar.showSnackbar("Units tidied: $n change(s)") }
                             fixes = Graph.repo.unitFixes()
                         } catch (e: Exception) {
                             snackbar.showSnackbar(e.message ?: "Could not tidy units")

@@ -58,6 +58,8 @@ fun ShipOutScreen(onBack: () -> Unit, onReport: () -> Unit, onReturn: () -> Unit
     var customer by remember { mutableStateOf("") }
     var invoice by remember { mutableStateOf("") }
     var moving by remember { mutableStateOf(false) }
+    // A ship out is being saved: a second tap must not ship the same quantity again.
+    var busy by remember { mutableStateOf(false) }
     // Customer label waiting for a tap when automatic printing is off.
     var pending by remember { mutableStateOf<LabelSpec.CustomerCut?>(null) }
 
@@ -179,13 +181,13 @@ fun ShipOutScreen(onBack: () -> Unit, onReport: () -> Unit, onReturn: () -> Unit
                     }
                     Button(
                         onClick = {
+                            if (busy) return@Button
+                            busy = true
                             scope.launch {
-                                try {
+                                // The message waits on screen for seconds, so it is shown last and on its own: the label
+                                // and the cleared form must not wait for it.
+                                val message = try {
                                     val updated = Graph.repo.shipOut(it.id, amount!!, customer, invoice)
-                                    snackbar.showSnackbar(
-                                        "Shipped ${Format.qtyUnit(amount, it.unit)} of ${it.code}" +
-                                            if (updated.status == ItemStatus.IN_STOCK) ", ${Format.qtyUnit(updated.remaining, it.unit)} left" else ""
-                                    )
                                     val who = CustomerNames.clean(customer)
                                     val label = LabelSpec.CustomerCut(
                                         customer = who, code = it.code, size = it.size, length = amount, unit = it.unit,
@@ -197,12 +199,19 @@ fun ShipOutScreen(onBack: () -> Unit, onReport: () -> Unit, onReturn: () -> Unit
                                     older = null
                                     customer = ""
                                     invoice = ""
+                                    "Shipped ${Format.qtyUnit(amount, it.unit)} of ${it.code}" +
+                                        if (updated.status == ItemStatus.IN_STOCK) ", ${Format.qtyUnit(updated.remaining, it.unit)} left" else ""
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
                                 } catch (e: Exception) {
-                                    snackbar.showSnackbar(e.message ?: "Could not ship out")
+                                    e.message ?: "Could not ship out"
+                                } finally {
+                                    busy = false
                                 }
+                                snackbar.showSnackbar(message)
                             }
                         },
-                        enabled = amount != null && amount > 0 && amount <= it.remaining + 1e-6 && customer.isNotBlank(),
+                        enabled = !busy && amount != null && amount > 0 && amount <= it.remaining + 1e-6 && customer.isNotBlank(),
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Confirm ship out") }
                     OutlinedButton(onClick = { moving = true }, modifier = Modifier.fillMaxWidth()) { Text("Move to another place") }

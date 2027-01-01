@@ -225,5 +225,12 @@ Very small: if the phone struggles to scan, go up to 60%. ⇒ صغير جداً:
 Tap a roll for its actions ⇒ اضغط على اللفة لإظهار إجراءاتها
 full ⇒ كاملة
 of {} ⇒ من {}
+Search code, size, label ID or colour ⇒ بحث بالرمز أو المقاس أو رقم الملصق أو اللون
+Nothing found ⇒ لم يُعثر على شيء
+Nothing in stock on this phone. Sync to get it. ⇒ لا يوجد مخزون على هذا الهاتف. قم بالمزامنة للحصول عليه.
+Check the spelling, or look in all groups and places. ⇒ تحقق من الكتابة، أو ابحث في كل المجموعات والأماكن.
+Show all stock ⇒ عرض كل المخزون
+All sizes ⇒ كل المقاسات
+No size ⇒ بلا مقاس
 """
 }

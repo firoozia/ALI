@@ -24,7 +24,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -57,7 +59,13 @@ fun ScreenScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
-        contentWindowInsets = if (showTopBar) ScaffoldDefaults.contentWindowInsets else WindowInsets.navigationBars,
+        // With the keyboard open the page ends above it, so its last fields and buttons can be reached. Home has
+        // no fields and fits itself to the screen, so it leaves the keyboard out.
+        contentWindowInsets = when {
+            !showTopBar -> WindowInsets.navigationBars
+            onBack == null -> ScaffoldDefaults.contentWindowInsets
+            else -> ScaffoldDefaults.contentWindowInsets.union(WindowInsets.ime)
+        },
         topBar = {
             if (showTopBar) TopAppBar(
                 title = { if (titleContent != null) titleContent() else Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -94,7 +102,7 @@ fun FormBody(padding: PaddingValues, content: @Composable ColumnScope.() -> Unit
 fun Panel(
     modifier: Modifier = Modifier,
     container: Color = MaterialTheme.colorScheme.surface,
-    border: Color = MaterialTheme.colorScheme.outline,
+    border: Color = MaterialTheme.colorScheme.outlineVariant,
     /** The open card on a list: a thick border in the main colour with a soft glow of the same colour around it. */
     selected: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,

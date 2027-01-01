@@ -35,8 +35,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.painterResource
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import com.zinax.stock.R
+import com.zinax.stock.core.LabelId
+import com.zinax.stock.core.StockSearch
+import com.zinax.stock.core.StockText
+import com.zinax.stock.data.ItemStatus
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,6 +63,10 @@ import com.zinax.stock.data.ItemEdit
 import com.zinax.stock.printer.LabelSpec
 import kotlinx.coroutines.launch
 
+/** The Stock card a package is on: one per group and code, and per size where the size is the model (tools, slides). */
+private fun cardKey(i: Item): String =
+    "${i.category}|${i.code}|${i.unit}" + if (i.category in Category.stockBySize) "|${i.size.trim()}" else ""
+
 /** What the move dialog is moving: one package, or every package in a code group on screen. */
 private data class MoveTarget(val title: String, val ids: List<String>, val current: String)
 
@@ -56,20 +74,23 @@ private data class MoveTarget(val title: String, val ids: List<String>, val curr
 @Composable
 fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> Unit, onCount: () -> Unit, onHistory: (String) -> Unit) {
     val scope = rememberCoroutineScope()
-    val items by remember { Graph.db.dao().inStock() }.collectAsStateWithLifecycle(emptyList())
+    val loaded by remember { Graph.db.dao().inStock() }.collectAsStateWithLifecycle(null)
+    val items = loaded.orEmpty()
     val products by remember { Graph.db.dao().products() }.collectAsStateWithLifecycle(emptyList())
     val low = remember(products, items) {
         com.zinax.stock.data.LowStock.lines(products, items).associateBy {
             com.zinax.stock.data.LowStock.key(it.product.groupId, it.product.code, it.product.size, it.product.unit)
         }
     }
-    var query by remember { mutableStateOf("") }
-    var place by remember { mutableStateOf<String?>(null) }
-    var cat by remember { mutableStateOf<Category?>(null) }
-    var openOnly by remember { mutableStateOf(false) }
-    var open by remember { mutableStateOf<String?>(null) }
+    // Kept while Cut or History is open on top, so coming back shows the same search, card and position.
+    var query by rememberSaveable { mutableStateOf("") }
+    var place by rememberSaveable { mutableStateOf<String?>(null) }
+    var catId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openOnly by rememberSaveable { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
     // The roll whose actions are shown, inside the open card.
-    var roll by remember { mutableStateOf<String?>(null) }
+    var roll by rememberSaveable { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
     var moving by remember { mutableStateOf<MoveTarget?>(null) }
     var deleting by remember { mutableStateOf<MoveTarget?>(null) }
     var editing by remember { mutableStateOf<List<Item>?>(null) }
@@ -96,41 +117,84 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
         val counts = items.groupingBy { it.categoryEnum }.eachCount()
         Category.entries.filter { it in counts }.map { it to counts.getValue(it) }
     }
-    val shown = remember(items, query, place, cat, openOnly, notes) {
-        items.filter { !openOnly || it.isOpen }
-            .filter { cat == null || it.categoryEnum == cat }
-            .filter {
-                query.isBlank() || it.code.contains(query.trim(), true) || it.id.contains(query.trim(), true) ||
-                    it.categoryEnum.label.contains(query.trim(), true) ||
-                    notes["${it.category}|${it.code}|${it.size}|${it.unit}"]?.contains(query.trim(), true) == true
-            }
-            .filter { place == null || it.location.ifBlank { NO_LOCATION } == place }
+    val shown = remember(items, query, place, catId, openOnly, notes) {
+        StockSearch.filter(
+            items.filter { !openOnly || it.isOpen }
+                .filter { catId == null || it.category == catId }
+                .filter { place == null || it.location.ifBlank { NO_LOCATION } == place },
+            query,
+        ) { StockText(it.code, it.size, it.id, it.categoryEnum.label, notes["${it.category}|${it.code}|${it.size}|${it.unit}"].orEmpty()) }
     }
     // One card per group and code: all sizes of a code are added up together, except in groups where the size is
     // the model (tools, slides): there each size has its own card.
     val groups = remember(shown) {
-        shown.groupBy { "${it.category}|${it.code}|${it.unit}" + if (it.category in Category.stockBySize) "|${it.size.trim()}" else "" }
+        shown.groupBy { cardKey(it) }
             .entries
             .sortedWith(compareBy<Map.Entry<String, List<Item>>>({ it.value.first().categoryEnum.ordinal }, { Report.codeSortKey(it.value.first().code) }, { it.value.first().code }))
+    }
+
+    // A scanned label: its card is opened with the roll's actions showing, whatever was filtered before.
+    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        result.contents?.let { raw ->
+            val id = LabelId.normalize(raw)
+            scope.launch {
+                val found = Graph.db.dao().item(id)
+                when {
+                    found == null -> snackbar.showSnackbar("No label $id in this phone. Sync and try again.")
+                    found.status != ItemStatus.IN_STOCK -> snackbar.showSnackbar("$id is not in stock")
+                    else -> {
+                        place = null; catId = null; openOnly = false
+                        query = id; open = cardKey(found); roll = id
+                        listState.scrollToItem(0)
+                    }
+                }
+            }
+        }
+    }
+    val scan: () -> Unit = {
+        Graph.session.leaving()
+        try {
+            scanner.launch(
+                ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE, ScanOptions.CODE_128)
+                    .setPrompt("Point at the label QR").setBeepEnabled(true).setOrientationLocked(false)
+            )
+        } catch (e: Exception) {
+            scope.launch { snackbar.showSnackbar("Could not open the camera: ${e.message ?: e.javaClass.simpleName}") }
+        }
     }
 
     ScreenScaffold("Stock", onBack, snackbar, actions = {
         TextButton(onClick = onCount) { Text("Count") }
         TextButton(onClick = onMoveScan) { Text("Move by scan") }
     }) { padding ->
-        LazyColumn(
+        // Nothing until the stock is read, or the list would lose its place on coming back.
+        if (loaded != null) LazyColumn(
             Modifier.fillMaxSize().padding(padding),
+            state = listState,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                OutlinedTextField(query, { query = it }, label = { Text("Search code, label ID or colour") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    query, { query = it }, label = { Text("Search code, size, label ID or colour") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = {
+                        Row {
+                            if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Filled.Clear, contentDescription = UiLang.tr("Clear"))
+                            }
+                            IconButton(onClick = scan) {
+                                Icon(painterResource(R.drawable.lucide_scan_line), contentDescription = UiLang.tr("Scan label"), tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    },
+                )
             }
-            if (cats.size > 1 || cat != null) item {
+            if (cats.size > 1 || catId != null) item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item { FilterChip(selected = cat == null, onClick = { cat = null }, label = { Text("All groups") }) }
+                    item { FilterChip(selected = catId == null, onClick = { catId = null }, label = { Text("All groups") }) }
                     items(cats) { (c, n) ->
-                        FilterChip(selected = cat == c, onClick = { cat = if (cat == c) null else c }, label = { Text("${c.label} ($n)") })
+                        FilterChip(selected = catId == c.name, onClick = { catId = if (catId == c.name) null else c.name }, label = { Text("${c.label} ($n)") })
                     }
                 }
             }
@@ -145,7 +209,16 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
                     }
                 }
             }
-            item {
+            if (shown.isEmpty()) item {
+                val filtered = query.isNotBlank() || catId != null || place != null || openOnly
+                Panel {
+                    Text(if (items.isEmpty()) "Nothing in stock on this phone. Sync to get it." else "Nothing found", fontWeight = FontWeight.SemiBold)
+                    if (items.isNotEmpty() && filtered) {
+                        Text("Check the spelling, or look in all groups and places.", style = MaterialTheme.typography.bodyMedium)
+                        OutlinedButton(onClick = { query = ""; catId = null; place = null; openOnly = false }) { Text("Show all stock") }
+                    }
+                }
+            } else item {
                 Text(
                     "${shown.size} packages · ${shown.map { it.code }.distinct().size} codes" + (place?.let { " in $it" } ?: " in stock") +
                         (if (openOnly) " · open rolls only" else "") +
@@ -233,6 +306,12 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
                                     shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
                                     modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                                 ) {
+                                Column {
+                                // The line above shows only the end of the label ID.
+                                Text(
+                                    item.id, style = MonoStyle, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(start = 14.dp, top = 10.dp),
+                                )
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(0.dp), modifier = Modifier.padding(4.dp)) {
                                     RowAction("Move") { moving = MoveTarget("Move ${item.id}", listOf(item.id), item.location) }
                                     RowAction("Reprint") { Graph.printQueue.print(listOf(item), item.id) }
@@ -248,6 +327,7 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
                                     if (item.id !in waiting) {
                                         RowAction("Delete", color = status.bad) { deleting = MoveTarget("Delete ${item.id}?", listOf(item.id), "") }
                                     }
+                                }
                                 }
                                 }
                                 HorizontalDivider()
@@ -320,7 +400,7 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
                 scope.launch {
                     try {
                         val updated = Graph.repo.editItems(list.map { it.id }, e)
-                        snackbar.showSnackbar("Saved ${updated.size} label(s)")
+                        scope.launch { snackbar.showSnackbar("Saved ${updated.size} label(s)") }
                         if (e.changesLabel && updated.isNotEmpty()) reprint = updated
                     } catch (ex: Exception) {
                         snackbar.showSnackbar(ex.message ?: "Could not save")
@@ -418,7 +498,7 @@ private fun RollLine(item: Item, manySizes: Boolean, chosen: Boolean, onClick: (
             Box(
                 Modifier.fillMaxWidth().height(7.dp)
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Box(
                     Modifier.fillMaxWidth(share).height(7.dp)

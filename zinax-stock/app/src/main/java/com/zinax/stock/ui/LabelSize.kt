@@ -178,7 +178,7 @@ private fun LabelPreview(spec: LabelSpec, setup: Tspl.Setup, modifier: Modifier)
     Column(modifier) {
         Surface(
             color = Color.White,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth().aspectRatio(setup.widthMm / setup.heightMm.toFloat()),
         ) {
             bmp?.let {
