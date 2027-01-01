@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Looper
+import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -61,8 +62,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
+import java.time.Duration
 import java.util.Calendar
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
@@ -93,6 +96,9 @@ class GuidePicturesTest {
         TimeZone.setDefault(TimeZone.getTimeZone("GMT%+03d:00".format(16 - utcHour)))
         shadowOf(app).grantPermissions(Manifest.permission.CAMERA, Manifest.permission.BLUETOOTH_CONNECT)
         shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(app, ComponentActivity::class.java))
+        // Frames follow the test's clock; otherwise a blinking cursor draws for ever.
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(15))
         watch()
         doing("setUp"); setUp()
         doing("seed"); runBlocking { seed() }
@@ -191,7 +197,7 @@ class GuidePicturesTest {
         // Stock
         scene("stock", 860) { Stock() }
         scene("stock-open", 1180, { type("Search code", "101"); tap("full"); tap(open101.id.substringAfterLast('-')) }) { Stock() }
-        scene("stock-tools", 860, { tap("Tools (") }) { Stock() }
+        scene("stock-tools", 860, { swipeRow("All groups", 700f); tap("Tools (") }) { Stock() }
         scene("stock-move", 1180, { type("Search code", "101"); tap("full"); tap(open101.id.substringAfterLast('-')); tap("Move", exact = true) }) { Stock() }
         scene("stock-reserve", 1180, { type("Search code", "104"); tap("rolls"); tap(reservedMate()); tap("Reserve", exact = true); type("Customer", "Oak & Co") }) { Stock() }
         scene("stock-edit", 1180, { type("Search code", "101"); tap("full"); tap(open101.id.substringAfterLast('-')); tap("Edit", exact = true, last = true) }) { Stock() }
@@ -414,12 +420,19 @@ class GuidePicturesTest {
                 errors.add("$name: ${e.message ?: e}")
             }
             settle(12)
+            hideCamera(main)
             draw(name, main)
             dialogs().forEach { it.dismiss() }
             controller.pause().stop().destroy()
         } catch (e: Throwable) {
             errors.add("$name: $e at ${e.stackTrace.take(4)}")
         }
+    }
+
+    /** The empty camera picture cannot be drawn here. */
+    private fun hideCamera(v: View) {
+        if (v is TextureView) v.visibility = View.GONE
+        if (v is ViewGroup) (0 until v.childCount).forEach { hideCamera(v.getChildAt(it)) }
     }
 
     private fun dialogs() = ShadowDialog.getShownDialogs().filter { it.isShowing }.distinct()
@@ -495,6 +508,14 @@ class GuidePicturesTest {
             val n = nodes().firstOrNull { it.config.getOrNull(SemanticsActions.SetText) != null && label in texts(it) }
                 ?: error("no field \"$label\" among: " + nodes().filter { it.config.getOrNull(SemanticsActions.SetText) != null }.joinToString(" / ") { texts(it).take(50) })
             n.config.getOrNull(SemanticsActions.SetText)!!.action!!.invoke(AnnotatedString(value))
+            settle(10)
+        }
+
+        /** Moves a row of buttons that runs off the page to the left. */
+        fun swipeRow(holding: String, by: Float) {
+            val n = nodes().lastOrNull { n -> n.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null && all(n).any { holding in texts(it) } }
+                ?: error("no row with \"$holding\"")
+            n.config.getOrNull(SemanticsActions.ScrollBy)!!.action!!.invoke(by, 0f)
             settle(10)
         }
 
