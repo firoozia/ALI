@@ -100,7 +100,7 @@ fun LabelSizeSection() {
         )
     }
     if (valid) {
-        val setup = prefs.tspl.copy(widthMm = w!!, heightMm = h!!)
+        val setup = prefs.tspl.copy(widthMm = w!!, heightMm = h!!, rollScale = 100)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LabelPreview(LabelSpec.Roll(sampleItem()), setup, Modifier.weight(1f))
             LabelPreview(
@@ -108,13 +108,68 @@ fun LabelSizeSection() {
                 setup, Modifier.weight(1f),
             )
         }
+        RollScaleSection(w, h)
+    }
+}
+
+/**
+ * Roll labels printed smaller, in the middle of the same paper, for rolls whose edge is narrower than the label
+ * (PVC film: about 22 mm), so the QR does not bend over the edge. Chosen per group.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RollScaleSection(w: Int, h: Int) {
+    val prefs = Graph.prefs
+    var scale by remember { mutableStateOf(prefs.rollScale) }
+    var groups by remember { mutableStateOf(prefs.rollScaleGroups) }
+    Text("Print size on rolls", style = MaterialTheme.typography.labelLarge)
+    Text(
+        "For rolls with a narrow edge: the roll and OPEN labels of the groups chosen below print smaller, in the middle " +
+            "of the same paper, so the QR sits flat on the edge and scans. Customer labels stay full size.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(100, 80, 70, 60, 55, 50).forEach { v ->
+            FilterChip(selected = scale == v, onClick = { scale = v; prefs.rollScale = v }, label = { Text("$v%") })
+        }
+    }
+    androidx.compose.material3.Slider(
+        value = scale.toFloat(), onValueChange = { scale = it.toInt() }, onValueChangeFinished = { prefs.rollScale = scale },
+        valueRange = Tspl.MIN_SCALE.toFloat()..100f, steps = 100 - Tspl.MIN_SCALE - 1,
+    )
+    val printed = String.format(java.util.Locale.US, "%.0f × %.0f mm", w * scale / 100f, h * scale / 100f)
+    Text(
+        if (scale >= 100) "Full size: the label fills the paper." else "$scale%: printed area $printed, in the middle of the $w × $h mm paper.",
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    Text("Groups printed at this size", style = MaterialTheme.typography.labelMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Category.entries.forEach { c ->
+            val on = c.name in groups
+            FilterChip(selected = on, onClick = {
+                groups = if (on) groups - c.name else groups + c.name
+                prefs.rollScaleGroups = groups
+            }, label = { Text(c.label) })
+        }
+    }
+    if (scale < 100 && groups.isNotEmpty()) {
+        val setup = prefs.tspl.copy(widthMm = w, heightMm = h, rollScale = scale, rollScaleGroups = groups)
+        val sample = sampleItem().let { it.copy(category = groups.firstOrNull { g -> g == Category.PVC.name } ?: groups.first()) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LabelPreview(LabelSpec.Roll(sample), setup, Modifier.weight(1f))
+            LabelPreview(LabelSpec.Remainder(sample.copy(remaining = 45.5)), setup, Modifier.weight(1f))
+        }
+        if (scale < 55) Text(
+            "Very small: if the phone struggles to scan, go up to 55%.",
+            style = MaterialTheme.typography.bodySmall, color = LocalStatus.current.warn,
+        )
     }
 }
 
 @Composable
 private fun LabelPreview(spec: LabelSpec, setup: Tspl.Setup, modifier: Modifier) {
     var bmp by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(setup.widthMm, setup.heightMm) {
+    LaunchedEffect(setup, spec) {
         bmp = withContext(Dispatchers.Default) { LabelRenderer.bitmap(spec, setup) }
     }
     Column(modifier) {

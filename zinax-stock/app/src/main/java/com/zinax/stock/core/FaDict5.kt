@@ -220,5 +220,11 @@ Piece split off (joint) ⇒ تکه جدا شد (جوینت)
 Split from another roll ⇒ جدا شده از رول دیگر
 Print both labels automatically when a roll is split at a joint ⇒ چاپ خودکار هر دو لیبل هنگام تقسیم رول در جوینت
 Could not split ⇒ تقسیم انجام نشد
+Print size on rolls ⇒ اندازه چاپ روی رول
+For rolls with a narrow edge: the roll and OPEN labels of the groups chosen below print smaller, in the middle of the same paper, so the QR sits flat on the edge and scans. Customer labels stay full size. ⇒ برای رول‌هایی که لبه باریک دارند: لیبل رول و لیبل OPEN گروه‌های انتخاب‌شده در زیر کوچک‌تر و در وسط همان کاغذ چاپ می‌شوند تا QR صاف روی لبه بنشیند و اسکن شود. لیبل مشتری همان اندازه کامل می‌ماند.
+Full size: the label fills the paper. ⇒ اندازه کامل: لیبل کل کاغذ را می‌گیرد.
+{}%: printed area {}, in the middle of the {} × {} mm paper. ⇒ {1}%: محدوده چاپ {2}، در وسط کاغذ {3} × {4} میلی‌متری.
+Groups printed at this size ⇒ گروه‌هایی که با این اندازه چاپ می‌شوند
+Very small: if the phone struggles to scan, go up to 55%. ⇒ خیلی کوچک است: اگر گوشی سخت اسکن کرد، تا 55% بالا ببرید.
 """
 }

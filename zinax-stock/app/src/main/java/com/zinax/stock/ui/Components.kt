@@ -129,6 +129,9 @@ fun Pill(text: String, color: Color, soft: Color) {
     }
 }
 
+/** Codes up to this many characters fit the code column of [CodeRow]; longer ones go on a line of their own. */
+private const val CODE_COLUMN_CHARS = 6
+
 /** Big code on the left, details in the middle, an action on the right. */
 @Composable
 fun CodeRow(
@@ -140,8 +143,13 @@ fun CodeRow(
     /** Part of [title] drawn in the orange "open" colours, e.g. "2 open". */
     highlight: String? = null,
 ) {
+    // A long code (SLIDE DRAWERS, EDGE BANDING GLUE) gets a line of its own over the rest, whole, instead of
+    // being cut off in the narrow code column.
+    val long = code.length > CODE_COLUMN_CHARS
+    Column {
+    if (long) Text(code, style = CodeStyle, color = codeColor, modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(code, style = CodeStyle, color = codeColor, modifier = Modifier.width(88.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!long) Text(code, style = CodeStyle, color = codeColor, modifier = Modifier.width(88.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Column(Modifier.weight(1f)) {
             val at = if (highlight.isNullOrEmpty()) -1 else title.indexOf(highlight)
             if (at < 0) {
@@ -167,5 +175,6 @@ fun CodeRow(
             Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         trailing()
+    }
     }
 }

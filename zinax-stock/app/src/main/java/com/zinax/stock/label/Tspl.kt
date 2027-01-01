@@ -17,7 +17,19 @@ object Tspl {
         val speed: Int = 4,
         /** TSPL prints a dot for bit 0. Turn on if labels come out as negatives. */
         val invert: Boolean = false,
-    )
+        /**
+         * Roll and OPEN labels of the groups in [rollScaleGroups] are printed at this percentage of the label,
+         * in its middle, for rolls whose edge is narrower than the paper (PVC film: about 22 mm).
+         */
+        val rollScale: Int = 100,
+        val rollScaleGroups: Set<String> = emptySet(),
+    ) {
+        /** How much of the label a roll or OPEN label of group [group] uses, 1 = all of it. */
+        fun scaleFor(group: String): Float = if (group in rollScaleGroups) rollScale.coerceIn(MIN_SCALE, 100) / 100f else 1f
+    }
+
+    /** Smallest roll label scale: below it the QR modules get under half a millimetre. */
+    const val MIN_SCALE = 45
 
     const val DOTS_PER_MM = 8
 

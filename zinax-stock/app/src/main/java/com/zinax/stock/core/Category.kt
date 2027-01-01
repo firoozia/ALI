@@ -33,6 +33,12 @@ class Category private constructor(
 
         val builtIns: List<Category> = listOf(PVC, EDGE_BANDING, VACUUM_GLUE, EDGE_GLUE, HINGE, RAIL, OTHER)
 
+        /**
+         * Groups whose code is general and whose size is the model (saw blades, router bits, slides): on the Stock
+         * screen each size is a card of its own. Same default as the StockBySize column of the sheet's Groups tab.
+         */
+        val stockBySize: Set<String> = setOf("G_TOOLS", "G_SLIDE_DRAWER")
+
         @Volatile private var all: Map<String, Category> = builtIns.associateBy { it.name }
 
         /** Groups to offer when choosing: built-in and added ones, without removed ones, in order. */

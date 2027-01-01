@@ -101,9 +101,10 @@ fun StockScreen(onBack: () -> Unit, onCut: (String) -> Unit, onMoveScan: () -> U
             }
             .filter { place == null || it.location.ifBlank { NO_LOCATION } == place }
     }
-    // One card per group and code: all sizes of a code are added up together.
+    // One card per group and code: all sizes of a code are added up together, except in groups where the size is
+    // the model (tools, slides): there each size has its own card.
     val groups = remember(shown) {
-        shown.groupBy { "${it.category}|${it.code}|${it.unit}" }
+        shown.groupBy { "${it.category}|${it.code}|${it.unit}" + if (it.category in Category.stockBySize) "|${it.size.trim()}" else "" }
             .entries
             .sortedWith(compareBy<Map.Entry<String, List<Item>>>({ it.value.first().categoryEnum.ordinal }, { Report.codeSortKey(it.value.first().code) }, { it.value.first().code }))
     }

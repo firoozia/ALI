@@ -136,10 +136,21 @@ class Prefs(context: Context) {
         get() = sp.getInt("labelHeightMm", 39)
         set(v) = edit { putInt("labelHeightMm", v.coerceIn(Tspl.MIN_MM, Tspl.MAX_HEIGHT_MM)) }
 
+    /** Roll and OPEN labels of [rollScaleGroups] print at this percentage of the label, centred (100 = full size). */
+    var rollScale: Int
+        get() = sp.getInt("rollScale", 100)
+        set(v) = edit { putInt("rollScale", v.coerceIn(Tspl.MIN_SCALE, 100)) }
+
+    /** Group IDs whose roll labels are printed at [rollScale]. PVC film by default: its rolls have a 22 mm edge. */
+    var rollScaleGroups: Set<String>
+        get() = sp.getStringSet("rollScaleGroups", setOf("PVC"))?.toSet() ?: setOf("PVC")
+        set(v) = edit { putStringSet("rollScaleGroups", v) }
+
     val tspl: Tspl.Setup
         get() = Tspl.Setup(
             widthMm = labelWidthMm, heightMm = labelHeightMm,
             gapMm = gapMm.toDouble(), direction = direction, density = density, speed = speed, invert = invert,
+            rollScale = rollScale, rollScaleGroups = rollScaleGroups,
         )
 
     var webAppUrl: String

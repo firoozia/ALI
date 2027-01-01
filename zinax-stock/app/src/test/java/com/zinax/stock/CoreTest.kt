@@ -140,6 +140,16 @@ class CoreTest {
     }
 
     @Test
+    fun rollScaleOnlyForChosenGroups() {
+        val s = Tspl.Setup(rollScale = 55, rollScaleGroups = setOf("PVC"))
+        assertEquals(0.55f, s.scaleFor("PVC"), 0.0001f)
+        assertEquals(1f, s.scaleFor("EDGE_BANDING"), 0.0001f)
+        assertEquals(1f, Tspl.Setup().scaleFor("PVC"), 0.0001f)
+        // never below the smallest scale that still scans
+        assertEquals(Tspl.MIN_SCALE / 100f, Tspl.Setup(rollScale = 10, rollScaleGroups = setOf("PVC")).scaleFor("PVC"), 0.0001f)
+    }
+
+    @Test
     fun excelReportRoundTrip() {
         val lines = Report.stockLines(listOf(StockSource(Category.PVC, "101", "0.30*1400", "m", 120.0)))
         val rows = listOf(ItemRow("ZX-261009-A0001", Category.PVC, "101", "0.30*1400", 120.0, 120.0, "m", "1", "A-04 <top>", 0))
